@@ -25,10 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -36,10 +34,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tan
 import kotlin.random.Random
 
 class MainActivity : ComponentActivity() {
@@ -78,9 +78,6 @@ class Game {
     var outfit by mutableStateOf(0)
     var coins by mutableStateOf(0.0)
     var price by mutableStateOf(100.0)
-    var px by mutableStateOf(0f)
-    var py by mutableStateOf(200f)
-    var cam by mutableStateOf(0f)
     var jx by mutableStateOf(0f)
     var jy by mutableStateOf(0f)
     var sprint by mutableStateOf(false)
@@ -98,7 +95,7 @@ class Game {
     fun start(m: Int, o: Int) {
         mode = m; money = 0.0; clock = 0.0; monthT = 0.0; vipDays = 0; vipT = 0.0
         outfit = 0; coins = 0.0; price = 100.0
-        px = 0f; py = 200f; cam = 0f; jx = 0f; jy = 0f
+        jx = 0f; jy = 0f
         base = 0.0; monthly = 0.0
         if (m == 1 && o == 0) base = 3600.0
         if (m == 1 && o == 1) monthly = 1_000_000.0
@@ -119,12 +116,6 @@ class Game {
             if (vipT >= 60) { vipT = 0.0; vipDays -= 1 }
         }
         price = (price * (1 + Random.nextDouble(-0.01, 0.01))).coerceIn(10.0, 100000.0)
-        val a = (-cam * PI / 180.0).toFloat()
-        val wx = jx * cos(a) - jy * sin(a)
-        val wy = jx * sin(a) + jy * cos(a)
-        val step = (if (sprint) 380f else 220f) * dt.toFloat()
-        px = (px + wx * step).coerceIn(-1000f, 1000f)
-        py = (py + wy * step).coerceIn(-130f, 900f)
     }
 }
 
@@ -142,7 +133,7 @@ fun App() {
         when (screen) {
             "menu" -> { Scenery(); MenuScreen { screen = "modes" } }
             "modes" -> { Scenery(); ModesScreen(g, { screen = "game" }, { screen = "menu" }) }
-            else -> GameScreen(g) { screen = "menu" }
+            else -> FirstPersonScreen(g) { screen = "menu" }
         }
     }
 }
@@ -207,40 +198,6 @@ fun ModesScreen(g: Game, onStart: () -> Unit, onBack: () -> Unit) {
                 TextButton(onClick = onBack) { Text("Назад") }
             }
         }
-    }
-}
-
-val PALMS = listOf(
-    Offset(-600f, -50f), Offset(-300f, 150f), Offset(300f, -30f), Offset(700f, 200f),
-    Offset(-750f, 600f), Offset(100f, 700f), Offset(850f, 650f), Offset(-100f, 450f)
-)
-
-fun DrawScope.drawWorld(t: Float) {
-    drawRect(Color(0xFF29B6F6), Offset(-3000f, -3000f), Size(6000f, 2850f))
-    drawRect(Color(0xAAFFFFFF), Offset(-3000f, -165f), Size(6000f, 18f))
-    drawRect(Color(0xFFE8B96B), Offset(-3000f, -150f), Size(6000f, 4000f))
-    drawRect(Color(0xFF8D6E63), Offset(500f, -520f), Size(120f, 370f))
-    val fc = Offset(560f, -650f)
-    drawCircle(Color.White, 130f, fc, style = Stroke(6f))
-    for (i in 0 until 8) {
-        val a = t * 0.3f + i * 0.7854f
-        drawLine(Color.White, fc, Offset(fc.x + cos(a) * 130f, fc.y + sin(a) * 130f), 4f)
-    }
-    val bld = listOf(Offset(-900f, 300f), Offset(-500f, 380f), Offset(500f, 330f))
-    for (b in bld) {
-        drawRect(Color(0xFF37474F), b, Size(300f, 200f))
-        drawRect(Color(0xFFE040FB), b, Size(300f, 200f), style = Stroke(8f))
-    }
-    for (i in 0 until 4) {
-        val u = Offset(-200f + i * 160f, 60f)
-        drawCircle(if (i % 2 == 0) Color(0xFFEF5350) else Color.White, 40f, u)
-    }
-    for (p in PALMS) {
-        for (i in 0 until 6) {
-            val a = i * 1.0472f + 0.3f
-            drawLine(Color(0xFF2E7D32), p, Offset(p.x + cos(a) * 80f, p.y + sin(a) * 80f), 16f)
-        }
-        drawCircle(Color(0xFF6D4C41), 14f, p)
     }
 }
 
@@ -328,8 +285,156 @@ fun Panel(panel: String, g: Game) {
     }
 }
 
+val FP_MAP = listOf(
+    "~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~",
+    "#..................#",
+    "#...3.........3....#",
+    "#..................#",
+    "#......2222........#",
+    "#..3...2..2....3...#",
+    "#......2222........#",
+    "#..................#",
+    "#.....3......3.....#",
+    "#..................#",
+    "#.1111........1111.#",
+    "#.1..1........1..1.#",
+    "#.1111...3....1111.#",
+    "#..................#",
+    "####################"
+)
+
+fun fpCell(x: Int, y: Int): Char = FP_MAP.getOrNull(y)?.getOrNull(x) ?: '#'
+
+fun fpFree(x: Float, y: Float): Boolean = x > 0f && y > 0f && fpCell(x.toInt(), y.toInt()) == '.'
+
+fun fpShade(c: Color, k: Float): Color {
+    val m = k.coerceIn(0f, 1f)
+    return Color(c.red * m, c.green * m, c.blue * m, 1f)
+}
+
 @Composable
-fun GameScreen(g: Game, onBack: () -> Unit) {
+fun FirstPersonView(g: Game) {
+    var x by remember { mutableStateOf(10.5f) }
+    var y by remember { mutableStateOf(8.5f) }
+    var ang by remember { mutableStateOf(-1.5708f) }
+    val pif = PI.toFloat()
+
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (last != 0L) {
+                    val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
+                    val fwd = -g.jy
+                    val str = g.jx
+                    val sp = (if (g.sprint) 4.5f else 2.5f) * dt
+                    val dx = (cos(ang) * fwd - sin(ang) * str) * sp
+                    val dy = (sin(ang) * fwd + cos(ang) * str) * sp
+                    val mx = if (dx > 0f) 0.2f else -0.2f
+                    val my = if (dy > 0f) 0.2f else -0.2f
+                    if (fpFree(x + dx + mx, y)) x += dx
+                    if (fpFree(x, y + dy + my)) y += dy
+                }
+                last = now
+            }
+        }
+    }
+
+    Canvas(
+        Modifier.fillMaxSize().pointerInput(Unit) {
+            detectDragGestures { change, d ->
+                change.consume()
+                ang += d.x * 0.006f
+            }
+        }
+    ) {
+        val w = size.width
+        val h = size.height
+        val horizon = h * 0.5f
+
+        drawRect(
+            Brush.verticalGradient(
+                listOf(Color(0xFFFF7043), Color(0xFFFFB74D), Color(0xFFFFE0B2)), 0f, horizon
+            ),
+            Offset(0f, 0f), Size(w, horizon)
+        )
+
+        var sd = -1.5708f - ang
+        while (sd > pif) sd -= 2 * pif
+        while (sd < -pif) sd += 2 * pif
+        if (abs(sd) < 1.2f) {
+            val sxp = w / 2f + tan(sd) / 0.66f * (w / 2f)
+            drawCircle(Color(0x44FFF176), h * 0.16f, Offset(sxp, h * 0.42f))
+            drawCircle(Color(0xFFFFF176), h * 0.08f, Offset(sxp, h * 0.42f))
+        }
+
+        drawRect(
+            Brush.verticalGradient(listOf(Color(0xFF0D47A1), Color(0xFF4FC3F7)), h * 0.46f, horizon),
+            Offset(0f, h * 0.46f), Size(w, h * 0.04f)
+        )
+        drawRect(
+            Brush.verticalGradient(listOf(Color(0xFFF7E3B5), Color(0xFFD7A860)), horizon, h),
+            Offset(0f, horizon), Size(w, h - horizon)
+        )
+
+        val n = 160
+        val cw = w / n
+        val dirX = cos(ang)
+        val dirY = sin(ang)
+        val plX = -dirY * 0.66f
+        val plY = dirX * 0.66f
+
+        for (i in 0 until n) {
+            val camX = 2f * i / n - 1f
+            val rdx = dirX + plX * camX
+            val rdy = dirY + plY * camX
+            var mx = x.toInt()
+            var my = y.toInt()
+            val ddx = if (rdx == 0f) 1e9f else abs(1f / rdx)
+            val ddy = if (rdy == 0f) 1e9f else abs(1f / rdy)
+            val stx: Int
+            val sty: Int
+            var sdx: Float
+            var sdy: Float
+            if (rdx < 0f) { stx = -1; sdx = (x - mx) * ddx } else { stx = 1; sdx = (mx + 1f - x) * ddx }
+            if (rdy < 0f) { sty = -1; sdy = (y - my) * ddy } else { sty = 1; sdy = (my + 1f - y) * ddy }
+            var side = 0
+            var hit = '#'
+            var guard = 0
+            while (guard < 40) {
+                if (sdx < sdy) { sdx += ddx; mx += stx; side = 0 } else { sdy += ddy; my += sty; side = 1 }
+                val c = fpCell(mx, my)
+                if (c != '.') { hit = c; break }
+                guard++
+            }
+            val dist = (if (side == 0) sdx - ddx else sdy - ddy).coerceAtLeast(0.05f)
+            val lineH = h / dist
+            val bottom = horizon + lineH * 0.5f
+            val xs = i * cw
+            val k = (1f / (1f + dist * 0.1f)).coerceIn(0.3f, 1f) * (if (side == 1) 0.8f else 1f)
+
+            when (hit) {
+                '~' -> {}
+                '3' -> {
+                    val trunkTop = bottom - lineH * 0.7f
+                    val leafTop = bottom - lineH * 1.2f
+                    drawRect(fpShade(Color(0xFF6D4C41), k), Offset(xs, trunkTop), Size(cw + 1f, bottom - trunkTop))
+                    drawRect(fpShade(Color(0xFF2E7D32), k), Offset(xs, leafTop), Size(cw + 1f, trunkTop - leafTop))
+                }
+                '2' -> {
+                    drawRect(fpShade(Color(0xFF7B1FA2), k), Offset(xs, bottom - lineH), Size(cw + 1f, lineH))
+                    drawRect(fpShade(Color(0xFFE040FB), k), Offset(xs, bottom - lineH), Size(cw + 1f, lineH * 0.06f))
+                }
+                '1' -> drawRect(fpShade(Color(0xFFBCAAA4), k), Offset(xs, bottom - lineH), Size(cw + 1f, lineH))
+                else -> drawRect(fpShade(Color(0xFF546E7A), k), Offset(xs, bottom - lineH), Size(cw + 1f, lineH))
+            }
+        }
+    }
+}
+
+@Composable
+fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
     var panel by remember { mutableStateOf("") }
     var won by remember { mutableStateOf(false) }
     val cc = CardDefaults.cardColors(containerColor = Color(0xEEFFFFFF), contentColor = Color.Black)
@@ -346,22 +451,7 @@ fun GameScreen(g: Game, onBack: () -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Canvas(
-            Modifier.fillMaxSize().pointerInput(Unit) {
-                detectDragGestures { _, d -> g.cam += d.x * 0.25f }
-            }
-        ) {
-            val c = Offset(size.width / 2f, size.height / 2f)
-            withTransform({
-                translate(c.x, c.y)
-                rotate(g.cam, Offset.Zero)
-                translate(-g.px, -g.py)
-            }) { drawWorld(g.clock.toFloat()) }
-            drawCircle(Color(0x44000000), 24f, Offset(c.x, c.y + 18f))
-            drawRect(OUTFITS[g.outfit].color, Offset(c.x - 18f, c.y - 10f), Size(36f, 34f))
-            drawCircle(Color(0xFFFFCC99), 14f, Offset(c.x, c.y - 18f))
-            drawRect(Color.Black, Offset(c.x - 14f, c.y - 34f), Size(28f, 10f))
-        }
+        FirstPersonView(g)
 
         Row(
             Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
