@@ -518,7 +518,7 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
                 .background(Color(0xCC4A148C), RoundedCornerShape(8.dp)).padding(8.dp),
             color = Color.White, fontSize = 12.sp
         )
-        Box(
+                Box(
             Modifier.align(Alignment.BottomEnd).padding(24.dp).size(76.dp)
                 .background(Color(0x99000000), CircleShape)
                 .pointerInput(Unit) {
@@ -526,5 +526,7 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
                 },
             contentAlignment = Alignment.Center
         ) { Text("🏃", fontSize = 30.sp) }
+
+        PhoneButton(g)
     }
 }
