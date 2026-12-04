@@ -1,5 +1,6 @@
 package com.example.millionaire
 
+import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -10,9 +11,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
@@ -28,13 +32,16 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
 class Remote(var x: Float, var y: Float, var a: Float) {
+    var z = 0f
     var tx = x
     var ty = y
+    var tz = 0f
     var ta = a
     var name = "Игрок"
     var col = 0
@@ -54,8 +61,7 @@ object Net {
     private val myId = "p" + Random.nextInt(100000, 999999)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
-    private val base: Array<CharArray> = genMap()
-    private var shadow: Array<CharArray> = genMap()
+    private val shadow = HashMap<Long, Char>()
 
     fun configured(): Boolean = DB_URL.startsWith("https://")
 
@@ -80,19 +86,9 @@ object Net {
         }
     }
 
-    private fun copyMap(m: Array<CharArray>): Array<CharArray> = Array(MH) { m[it].copyOf() }
-
-    private fun diffJson(from: Array<CharArray>, to: Array<CharArray>): JSONObject {
-        val o = JSONObject()
-        for (y in 0 until MH) for (x in 0 until MW) {
-            if (from[y][x] != to[y][x]) o.put("${x}_$y", to[y][x].toString())
-        }
-        return o
-    }
-
-    private fun applyRemote(text: String?) {
+    private suspend fun applyRemote(text: String?) {
         if (text == null) return
-        val rem = copyMap(base)
+        val rem = HashMap<Long, Char>()
         if (text.trim() != "null") {
             val o = JSONObject(text)
             for (k in o.keys()) {
@@ -101,41 +97,31 @@ object Net {
                 val x = p[0].toIntOrNull() ?: continue
                 val y = p[1].toIntOrNull() ?: continue
                 val s = o.optString(k, "")
-                if (x in 0 until MW && y in 0 until MH && s.isNotEmpty()) rem[y][x] = s[0]
+                if (s.isNotEmpty()) rem[wkey(x, y)] = s[0]
             }
         }
-        var changed = false
-        val m = World.map
-        val ex = World.px.toInt()
-        val ey = World.py.toInt()
-        for (y in 0 until MH) for (x in 0 until MW) {
-            if (x == ex && y == ey) continue
-            if (shadow[y][x] == m[y][x] && rem[y][x] != m[y][x]) {
-                m[y][x] = rem[y][x]
-                shadow[y][x] = rem[y][x]
-                changed = true
+        withContext(Dispatchers.Main) {
+            var changed = false
+            for ((k, c) in rem) {
+                val local = World.edits.get(k)
+                val sh = shadow[k]
+                if (local == sh && local != c) {
+                    World.edits.put(k, c)
+                    shadow[k] = c
+                    changed = true
+                }
             }
+            if (changed) World.version++
         }
-        if (changed) World.version++
     }
 
-    private fun pushLocalBlocks(code: String) {
-        val m = World.map
-        val diffs = ArrayList<IntArray>()
-        for (y in 0 until MH) for (x in 0 until MW) {
-            if (m[y][x] != shadow[y][x]) diffs.add(intArrayOf(x, y))
-        }
-        if (diffs.isEmpty()) return
-        if (diffs.size > 20) {
-            val d = diffJson(base, m)
-            val r = http("PUT", "rooms/$code/blocks", if (d.length() == 0) "{}" else d.toString())
-            if (r != null) shadow = copyMap(m)
-            return
-        }
-        for (d in diffs) {
-            val c = m[d[1]][d[0]]
-            val r = http("PUT", "rooms/$code/blocks/${d[0]}_${d[1]}", JSONObject.quote(c.toString()))
-            if (r != null) shadow[d[1]][d[0]] = c
+    private suspend fun pushLocalBlocks(code: String) {
+        val list = withContext(Dispatchers.Main) { World.diffs(shadow, 12) }
+        for ((k, c) in list) {
+            val x = (k shr 32).toInt()
+            val y = k.toInt()
+            val r = http("PUT", "rooms/$code/blocks/${x}_$y", JSONObject.quote(c.toString()))
+            if (r != null) shadow[k] = c
         }
     }
 
@@ -160,6 +146,7 @@ object Net {
                 }
                 r.tx = px
                 r.ty = py
+                r.tz = p.optDouble("z", 0.0).toFloat()
                 r.ta = pa
                 r.name = p.optString("n", "Игрок")
                 r.col = p.optInt("c", 0)
@@ -178,11 +165,11 @@ object Net {
             while (isActive && room.isNotEmpty()) {
                 val code = room
                 try {
-                    val body = "{\"x\":${World.px},\"y\":${World.py},\"a\":${World.pa},\"n\":${JSONObject.quote(myName)},\"c\":$myCol,\"t\":{\".sv\":\"timestamp\"}}"
+                    val body = "{\"x\":${World.px},\"y\":${World.py},\"z\":${World.eh - 0.5f},\"a\":${World.pa},\"n\":${JSONObject.quote(myName)},\"c\":$myCol,\"t\":{\".sv\":\"timestamp\"}}"
                     val put = http("PUT", "rooms/$code/players/$myId", body)
                     pushLocalBlocks(code)
                     val ps = http("GET", "rooms/$code/players")
-                    if (n % 16 == 0) applyRemote(http("GET", "rooms/$code/blocks"))
+                    if (n % 12 == 0) applyRemote(http("GET", "rooms/$code/blocks"))
                     if (put == null || ps == null) {
                         status = "Нет связи или база закрыта (проверь правила)"
                     } else {
@@ -218,9 +205,7 @@ object Net {
             if (code.isEmpty()) { status = "Не удалось создать комнату"; return@launch }
             val meta = http("PUT", "rooms/$code/meta", "{\"c\":{\".sv\":\"timestamp\"}}")
             if (meta == null) { status = "Не удалось создать комнату"; return@launch }
-            val d = diffJson(base, World.map)
-            http("PUT", "rooms/$code/blocks", if (d.length() == 0) "{}" else d.toString())
-            shadow = copyMap(World.map)
+            shadow.clear()
             status = ""
             room = code
             startLoop()
@@ -239,8 +224,8 @@ object Net {
             }
             if (meta.trim() == "null") { status = "Комната не найдена"; return@launch }
             val bl = http("GET", "rooms/$code/blocks")
-            World.reset()
-            shadow = copyMap(World.map)
+            withContext(Dispatchers.Main) { World.reset() }
+            shadow.clear()
             applyRemote(bl)
             status = ""
             room = code
@@ -258,6 +243,52 @@ object Net {
         lastTs.clear()
         if (code.isNotEmpty()) Thread { http("DELETE", "rooms/$code/players/$myId") }.start()
     }
+}
+
+fun DrawScope.drawKid(cx: Float, feetY: Float, ht: Float, body: Color, name: String, paint: android.graphics.Paint) {
+    val skin = Color(0xFFF5C9A0)
+    val hair = Color(0xFF2B1B17)
+    drawRect(Color(0xFF263238), Offset(cx - 0.17f * ht, feetY - 0.3f * ht), Size(0.34f * ht, 0.3f * ht))
+    drawRoundRect(body, Offset(cx - 0.26f * ht, feetY - 0.62f * ht), Size(0.52f * ht, 0.38f * ht), CornerRadius(0.12f * ht))
+    drawRoundRect(body, Offset(cx - 0.37f * ht, feetY - 0.6f * ht), Size(0.1f * ht, 0.3f * ht), CornerRadius(0.05f * ht))
+    drawRoundRect(body, Offset(cx + 0.27f * ht, feetY - 0.6f * ht), Size(0.1f * ht, 0.3f * ht), CornerRadius(0.05f * ht))
+    val sw = (0.015f * ht).coerceAtLeast(1f)
+    drawLine(Color.White, Offset(cx - 0.05f * ht, feetY - 0.58f * ht), Offset(cx - 0.05f * ht, feetY - 0.42f * ht), sw)
+    drawLine(Color.White, Offset(cx + 0.05f * ht, feetY - 0.58f * ht), Offset(cx + 0.05f * ht, feetY - 0.42f * ht), sw)
+
+    val hy = feetY - 0.8f * ht
+    val hr = 0.25f * ht
+    drawCircle(skin, hr * 0.2f, Offset(cx - hr, hy + hr * 0.1f))
+    drawCircle(skin, hr * 0.2f, Offset(cx + hr, hy + hr * 0.1f))
+    drawCircle(skin, hr, Offset(cx, hy))
+    drawArc(hair, 190f, 160f, true, Offset(cx - hr * 1.05f, hy - hr * 1.05f), Size(hr * 2.1f, hr * 2.1f))
+    val sp = Path()
+    sp.moveTo(cx - 0.35f * hr, hy - 0.95f * hr)
+    sp.lineTo(cx - 0.1f * hr, hy - 1.55f * hr)
+    sp.lineTo(cx + 0.1f * hr, hy - 0.98f * hr)
+    sp.close()
+    sp.moveTo(cx + 0.05f * hr, hy - 1.0f * hr)
+    sp.lineTo(cx + 0.5f * hr, hy - 1.5f * hr)
+    sp.lineTo(cx + 0.7f * hr, hy - 0.85f * hr)
+    sp.close()
+    drawPath(sp, hair)
+
+    val ey = hy + hr * 0.12f
+    val ew = hr * 0.34f
+    val eh2 = hr * 0.3f
+    for (s in listOf(-1f, 1f)) {
+        val ex = cx + s * hr * 0.42f
+        drawOval(Color.White, Offset(ex - ew, ey - eh2), Size(ew * 2f, eh2 * 2f))
+        drawCircle(Color.Black, hr * 0.11f, Offset(ex, ey + eh2 * 0.25f))
+        drawRect(skin, Offset(ex - ew, ey - eh2), Size(ew * 2f, eh2 * 0.85f))
+        drawLine(Color(0xFF3B2A26), Offset(ex - ew, ey - eh2 * 0.15f), Offset(ex + ew, ey - eh2 * 0.15f), (hr * 0.1f).coerceAtLeast(1.5f))
+        drawLine(Color(0xFF3B2A26), Offset(ex - ew, ey - eh2 * 1.4f), Offset(ex + ew, ey - eh2 * 1.2f), (hr * 0.08f).coerceAtLeast(1.2f))
+    }
+    drawCircle(Color(0x66FF8A80), hr * 0.18f, Offset(cx - hr * 0.62f, hy + hr * 0.45f))
+    drawCircle(Color(0x66FF8A80), hr * 0.18f, Offset(cx + hr * 0.62f, hy + hr * 0.45f))
+    drawOval(Color(0xFF6D3B2E), Offset(cx - hr * 0.07f, hy + hr * 0.52f), Size(hr * 0.14f, hr * 0.2f))
+    paint.textSize = (hr * 0.8f).coerceIn(18f, 44f)
+    drawIntoCanvas { c -> c.nativeCanvas.drawText(name, cx, hy - hr * 1.75f, paint) }
 }
 
 @Composable
@@ -286,6 +317,7 @@ fun PlayersOverlay() {
                     for (r in Net.remotes.values) {
                         r.x += (r.tx - r.x) * k
                         r.y += (r.ty - r.y) * k
+                        r.z += (r.tz - r.z) * k
                         var da = r.ta - r.a
                         while (da > pif) da -= 2 * pif
                         while (da < -pif) da += 2 * pif
@@ -300,7 +332,8 @@ fun PlayersOverlay() {
         if (tick < 0L || Net.remotes.isEmpty()) return@Canvas
         val w = size.width
         val h = size.height
-        val horizon = h * 0.5f
+        val horizon = h * (0.5f + World.pitch)
+        val eh = World.eh
         val pa = World.pa
         val dirX = cos(pa)
         val dirY = sin(pa)
@@ -318,25 +351,23 @@ fun PlayersOverlay() {
             if (abs(camX) > 1.3f) continue
             val dist = sqrt(dx * dx + dy * dy)
             var hidden = false
-            var t = 0.2f
+            var t = 0.3f
             while (t < dist - 0.3f) {
-                val cx = World.px + dx / dist * t
-                val cy = World.py + dy / dist * t
-                if (World.cell(cx.toInt(), cy.toInt()) != '.') { hidden = true; break }
-                t += 0.1f
+                val sx2 = World.px + dx / dist * t
+                val sy2 = World.py + dy / dist * t
+                val zl = eh + ((r.z + 0.3f) - eh) * (t / dist)
+                val ix = floor(sx2).toInt()
+                val iy = floor(sy2).toInt()
+                if (heightOf(blockAt(ix, iy), ix, iy) > zl) { hidden = true; break }
+                t += 0.2f
             }
             if (hidden) continue
             val sx = w / 2f * (1f + camX)
-            val lineH = h / a
-            val bottom = horizon + lineH * 0.5f
-            val u = lineH * 0.75f
+            val unit = h / a
+            val feetY = horizon + (eh - r.z) * unit
+            val ht = unit * 0.65f
             val body = OUTFITS[r.col.coerceIn(0, OUTFITS.size - 1)].color
-            drawRect(Color(0xFF263238), Offset(sx - 0.13f * u, bottom - 0.35f * u), Size(0.26f * u, 0.35f * u))
-            drawRect(body, Offset(sx - 0.17f * u, bottom - 0.68f * u), Size(0.34f * u, 0.33f * u))
-            drawCircle(Color(0xFFFFCC99), 0.11f * u, Offset(sx, bottom - 0.8f * u))
-            drawRect(Color(0xFF212121), Offset(sx - 0.11f * u, bottom - 0.93f * u), Size(0.22f * u, 0.06f * u))
-            paint.textSize = (lineH * 0.12f).coerceIn(18f, 48f)
-            drawIntoCanvas { c -> c.nativeCanvas.drawText(r.name, sx, bottom - 1.0f * u, paint) }
+            drawKid(sx, feetY, ht, body, r.name, paint)
         }
     }
 }
@@ -404,9 +435,13 @@ fun BoxScope.MultiplayerLayer(g: Game) {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("📨 Пригласить друга") }
-                    Button(onClick = { Net.leave() }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Выйти из комнаты")
-                    }
+                    Button(
+                        onClick = {
+                            Net.leave()
+                            World.load(ctx.getSharedPreferences("verzu", Context.MODE_PRIVATE).getString("edits", null))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Выйти из комнаты") }
                 }
                 if (Net.status.isNotEmpty()) {
                     Text(Net.status, color = Color(0xFFB71C1C), fontSize = 12.sp)
