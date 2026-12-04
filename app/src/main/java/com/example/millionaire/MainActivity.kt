@@ -295,9 +295,9 @@ fun Panel(panel: String, g: Game) {
 
 // ---------------------------------------------------------------- МИР
 
-const val RAYS = 120
-const val FLOOR_COLS = 60
-const val ROW_STEP = 14f
+const val RAYS = 180
+const val FLOOR_COLS = 90
+const val ROW_STEP = 8f
 const val MAXD = 36f
 val HAZE = Color(0xFFFFE0B2)
 val PALETTE = listOf('a', 'm', 's', 'g', 'd', 'p', 'w', '1', '7', '6', '4', '5', '2', '8', 'Y', 'T', '3')
@@ -671,7 +671,7 @@ fun FirstPersonView(g: Game) {
             detectDragGestures { change, d ->
                 change.consume()
                 World.pa += d.x * 0.006f
-                World.pitch = (World.pitch + d.y * 0.0012f).coerceIn(-0.45f, 0.45f)
+                World.pitch = (World.pitch - d.y * 0.0012f).coerceIn(-0.45f, 0.45f)
             }
         }
     ) {
