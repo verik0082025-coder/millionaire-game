@@ -1,5 +1,6 @@
 package com.example.millionaire
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -28,6 +30,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -285,28 +288,120 @@ fun Panel(panel: String, g: Game) {
     }
 }
 
-val FP_MAP = listOf(
-    "~~~~~~~~~~~~~~~~~~~~",
-    "~~~~~~~~~~~~~~~~~~~~",
-    "#..................#",
-    "#...3.........3....#",
-    "#..................#",
-    "#......2222........#",
-    "#..3...2..2....3...#",
-    "#......2222........#",
-    "#..................#",
-    "#.....3......3.....#",
-    "#..................#",
-    "#.1111........1111.#",
-    "#.1..1........1..1.#",
-    "#.1111...3....1111.#",
-    "#..................#",
-    "####################"
-)
+const val MW = 48
+const val MH = 44
+val PALETTE = listOf('1', '2', '3', '4', '5', '6', '7', '8')
 
-fun fpCell(x: Int, y: Int): Char = FP_MAP.getOrNull(y)?.getOrNull(x) ?: '#'
+fun blockColor(c: Char): Color = when (c) {
+    '1' -> Color(0xFFBCAAA4)
+    '2' -> Color(0xFF7B1FA2)
+    '3' -> Color(0xFF2E7D32)
+    '4' -> Color(0xFF81D4FA)
+    '5' -> Color(0xFF8D6E63)
+    '6' -> Color(0xFFC62828)
+    '7' -> Color(0xFFECEFF1)
+    '8' -> Color(0xFFFFC107)
+    else -> Color(0xFF546E7A)
+}
 
-fun fpFree(x: Float, y: Float): Boolean = x > 0f && y > 0f && fpCell(x.toInt(), y.toInt()) == '.'
+fun genMap(): Array<CharArray> {
+    val m = Array(MH) { CharArray(MW) { '.' } }
+    for (y in 0 until 8) for (x in 0 until MW) m[y][x] = '~'
+    for (y in 8 until MH) { m[y][0] = '#'; m[y][MW - 1] = '#' }
+    for (x in 0 until MW) m[MH - 1][x] = '#'
+    var px = 3
+    while (px < MW - 2) { m[9][px] = '3'; px += 5 }
+    px = 6
+    while (px < MW - 2) { m[11][px] = '3'; px += 5 }
+    for (by in 0 until 4) for (bx in 0 until 5) {
+        val ox = 3 + bx * 9
+        val oy = 14 + by * 7
+        val kind = (bx * 2 + by) % 4
+        for (dy in 0 until 5) for (dx in 0 until 6) {
+            val cx = ox + dx
+            val cy = oy + dy
+            if (cx >= MW - 1 || cy >= MH - 1) continue
+            m[cy][cx] = when (kind) {
+                0 -> if (dx % 2 == 0 && dy % 2 == 0) '3' else '.'
+                1 -> '6'
+                2 -> '7'
+                else -> if (dx == 0 || dx == 5 || dy == 0 || dy == 4) '2' else '4'
+            }
+        }
+    }
+    m[12][24] = '.'
+    return m
+}
+
+object World {
+    var map: Array<CharArray> = genMap()
+    var version by mutableStateOf(0)
+    var px by mutableStateOf(24.5f)
+    var py by mutableStateOf(12.5f)
+    var pa by mutableStateOf(-1.5708f)
+    var selected by mutableStateOf('1')
+
+    fun cell(x: Int, y: Int): Char = if (y in 0 until MH && x in 0 until MW) map[y][x] else '#'
+
+    fun set(x: Int, y: Int, c: Char) {
+        map[y][x] = c
+        version++
+    }
+
+    fun serialize(): String = map.joinToString("\n") { String(it) }
+
+    fun load(s: String?) {
+        val rows = s?.split("\n")
+        map = if (rows != null && rows.size == MH && rows.all { it.length == MW }) {
+            Array(MH) { rows[it].toCharArray() }
+        } else {
+            genMap()
+        }
+        map[12][24] = '.'
+        px = 24.5f; py = 12.5f; pa = -1.5708f
+        version++
+    }
+
+    fun reset() {
+        map = genMap()
+        px = 24.5f; py = 12.5f; pa = -1.5708f
+        version++
+    }
+
+    fun aim(reach: Float): IntArray {
+        val dx = cos(pa)
+        val dy = sin(pa)
+        var lx = px.toInt()
+        var ly = py.toInt()
+        var t = 0.1f
+        while (t < reach) {
+            val cx = (px + dx * t).toInt()
+            val cy = (py + dy * t).toInt()
+            if (cx != lx || cy != ly) {
+                if (cell(cx, cy) != '.') return intArrayOf(cx, cy, lx, ly)
+                lx = cx
+                ly = cy
+            }
+            t += 0.05f
+        }
+        return intArrayOf(-1, -1, lx, ly)
+    }
+
+    fun place() {
+        val a = aim(2.5f)
+        if (a[2] == px.toInt() && a[3] == py.toInt()) return
+        if (cell(a[2], a[3]) == '.') set(a[2], a[3], selected)
+    }
+
+    fun breakBlock() {
+        val a = aim(4f)
+        if (a[0] < 0) return
+        val c = cell(a[0], a[1])
+        if (c != '#' && c != '~') set(a[0], a[1], '.')
+    }
+}
+
+fun fpFree(x: Float, y: Float): Boolean = x > 0f && y > 0f && World.cell(x.toInt(), y.toInt()) == '.'
 
 fun fpShade(c: Color, k: Float): Color {
     val m = k.coerceIn(0f, 1f)
@@ -315,9 +410,6 @@ fun fpShade(c: Color, k: Float): Color {
 
 @Composable
 fun FirstPersonView(g: Game) {
-    var x by remember { mutableStateOf(10.5f) }
-    var y by remember { mutableStateOf(8.5f) }
-    var ang by remember { mutableStateOf(-1.5708f) }
     val pif = PI.toFloat()
 
     LaunchedEffect(Unit) {
@@ -329,12 +421,15 @@ fun FirstPersonView(g: Game) {
                     val fwd = -g.jy
                     val str = g.jx
                     val sp = (if (g.sprint) 4.5f else 2.5f) * dt
-                    val dx = (cos(ang) * fwd - sin(ang) * str) * sp
-                    val dy = (sin(ang) * fwd + cos(ang) * str) * sp
+                    val a = World.pa
+                    val dx = (cos(a) * fwd - sin(a) * str) * sp
+                    val dy = (sin(a) * fwd + cos(a) * str) * sp
                     val mx = if (dx > 0f) 0.2f else -0.2f
                     val my = if (dy > 0f) 0.2f else -0.2f
-                    if (fpFree(x + dx + mx, y)) x += dx
-                    if (fpFree(x, y + dy + my)) y += dy
+                    val cx = World.px
+                    val cy = World.py
+                    if (fpFree(cx + dx + mx, cy)) World.px = cx + dx
+                    if (fpFree(World.px, cy + dy + my)) World.py = cy + dy
                 }
                 last = now
             }
@@ -345,10 +440,15 @@ fun FirstPersonView(g: Game) {
         Modifier.fillMaxSize().pointerInput(Unit) {
             detectDragGestures { change, d ->
                 change.consume()
-                ang += d.x * 0.006f
+                World.pa += d.x * 0.006f
             }
         }
     ) {
+        val ver = World.version
+        if (ver < 0) return@Canvas
+        val x = World.px
+        val y = World.py
+        val ang = World.pa
         val w = size.width
         val h = size.height
         val horizon = h * 0.5f
@@ -402,9 +502,9 @@ fun FirstPersonView(g: Game) {
             var side = 0
             var hit = '#'
             var guard = 0
-            while (guard < 40) {
+            while (guard < 80) {
                 if (sdx < sdy) { sdx += ddx; mx += stx; side = 0 } else { sdy += ddy; my += sty; side = 1 }
-                val c = fpCell(mx, my)
+                val c = World.cell(mx, my)
                 if (c != '.') { hit = c; break }
                 guard++
             }
@@ -412,10 +512,13 @@ fun FirstPersonView(g: Game) {
             val lineH = h / dist
             val bottom = horizon + lineH * 0.5f
             val xs = i * cw
-            val k = (1f / (1f + dist * 0.1f)).coerceIn(0.3f, 1f) * (if (side == 1) 0.8f else 1f)
+            val k = (1f / (1f + dist * 0.08f)).coerceIn(0.3f, 1f) * (if (side == 1) 0.8f else 1f)
 
             when (hit) {
-                '~' -> {}
+                '~' -> drawRect(
+                    fpShade(Color(0xFF1E88E5), k + 0.35f),
+                    Offset(xs, horizon), Size(cw + 1f, bottom - horizon)
+                )
                 '3' -> {
                     val trunkTop = bottom - lineH * 0.7f
                     val leafTop = bottom - lineH * 1.2f
@@ -426,8 +529,10 @@ fun FirstPersonView(g: Game) {
                     drawRect(fpShade(Color(0xFF7B1FA2), k), Offset(xs, bottom - lineH), Size(cw + 1f, lineH))
                     drawRect(fpShade(Color(0xFFE040FB), k), Offset(xs, bottom - lineH), Size(cw + 1f, lineH * 0.06f))
                 }
-                '1' -> drawRect(fpShade(Color(0xFFBCAAA4), k), Offset(xs, bottom - lineH), Size(cw + 1f, lineH))
-                else -> drawRect(fpShade(Color(0xFF546E7A), k), Offset(xs, bottom - lineH), Size(cw + 1f, lineH))
+                else -> drawRect(
+                    fpShade(blockColor(hit), k),
+                    Offset(xs, bottom - lineH), Size(cw + 1f, lineH)
+                )
             }
         }
     }
@@ -437,9 +542,21 @@ fun FirstPersonView(g: Game) {
 fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
     var panel by remember { mutableStateOf("") }
     var won by remember { mutableStateOf(false) }
+    var build by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
     val cc = CardDefaults.cardColors(containerColor = Color(0xEEFFFFFF), contentColor = Color.Black)
     val menuMod = Modifier.width(140.dp).height(36.dp)
     val pad = PaddingValues(4.dp)
+
+    fun save() {
+        ctx.getSharedPreferences("verzu", Context.MODE_PRIVATE)
+            .edit().putString("map", World.serialize()).apply()
+    }
+
+    LaunchedEffect(Unit) {
+        World.load(ctx.getSharedPreferences("verzu", Context.MODE_PRIVATE).getString("map", null))
+    }
 
     if (g.mode == 2 && g.money >= 1_000_000 && !won) {
         AlertDialog(
@@ -449,9 +566,24 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
             text = { Text("Ты накопил 1 000 000 ₽") }
         )
     }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            confirmButton = {
+                TextButton(onClick = { World.reset(); save(); confirmReset = false }) { Text("Сбросить") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Отмена") } },
+            title = { Text("Сбросить город?") },
+            text = { Text("Все твои постройки пропадут") }
+        )
+    }
 
     Box(Modifier.fillMaxSize()) {
         FirstPersonView(g)
+
+        if (panel.isEmpty()) {
+            Text("+", Modifier.align(Alignment.Center), color = Color.White, fontSize = 26.sp)
+        }
 
         Row(
             Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
@@ -483,6 +615,14 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
             modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
         ) { Text("🛒 Магазин ›") }
 
+        Button(
+            onClick = { build = !build },
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 8.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (build) Color(0xFFFF6F00) else MaterialTheme.colorScheme.primary
+            )
+        ) { Text(if (build) "🔨 Строить: ВКЛ" else "🔨 Строить") }
+
         Column(
             Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -511,6 +651,39 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
             }
         }
 
+        if (build) {
+            Column(
+                Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(onClick = { World.place(); save() }) { Text("➕ Поставить", fontSize = 13.sp) }
+                Button(onClick = { World.breakBlock(); save() }) { Text("⛏ Сломать", fontSize = 13.sp) }
+                Button(
+                    onClick = { confirmReset = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB71C1C))
+                ) { Text("🗑 Сброс", fontSize = 13.sp) }
+            }
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp)
+                    .background(Color(0x99000000), RoundedCornerShape(10.dp)).padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                PALETTE.forEach { c ->
+                    val sel = World.selected == c
+                    Box(
+                        Modifier.size(34.dp)
+                            .background(blockColor(c), RoundedCornerShape(6.dp))
+                            .border(
+                                if (sel) 3.dp else 1.dp,
+                                if (sel) Color.White else Color(0x66FFFFFF),
+                                RoundedCornerShape(6.dp)
+                            )
+                            .clickable { World.selected = c }
+                    )
+                }
+            }
+        }
+
         Box(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 52.dp)) { Joystick(g) }
         Text(
             if (g.vipDays > 0) "💎 VIP активен: ${g.vipDays} дн." else "💎 VIP не куплен",
@@ -518,7 +691,7 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
                 .background(Color(0xCC4A148C), RoundedCornerShape(8.dp)).padding(8.dp),
             color = Color.White, fontSize = 12.sp
         )
-                Box(
+        Box(
             Modifier.align(Alignment.BottomEnd).padding(24.dp).size(76.dp)
                 .background(Color(0x99000000), CircleShape)
                 .pointerInput(Unit) {
@@ -526,7 +699,6 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
                 },
             contentAlignment = Alignment.Center
         ) { Text("🏃", fontSize = 30.sp) }
-
         PhoneButton(g)
     }
 }
