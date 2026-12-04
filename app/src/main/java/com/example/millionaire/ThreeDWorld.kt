@@ -1,4 +1,3 @@
-
 package com.example.millionaire
 
 import androidx.compose.foundation.background
@@ -40,6 +39,7 @@ fun ThreeDWorld(g: Game) {
     val modelLoader = rememberModelLoader(engine)
     val materialLoader = rememberMaterialLoader(engine)
 
+    // BMW M5 CS
     val modelInstance = remember(modelLoader) {
         runCatching {
             modelLoader.createModelInstance(
@@ -86,19 +86,6 @@ fun ThreeDWorld(g: Game) {
     }
     val sunMaterial = remember(materialLoader) {
         materialLoader.createColorInstance(Color(0xFFFFD45C))
-    }
-
-    val buildingMaterials = remember(materialLoader) {
-        listOf(
-            Color(0xFF8D9AA5),
-            Color(0xFFB7A58D),
-            Color(0xFF697D8C),
-            Color(0xFFD0C5B5),
-            Color(0xFF777D86),
-            Color(0xFF9B806E),
-            Color(0xFF9DAFC0),
-            Color(0xFFB8A0A0)
-        ).map { materialLoader.createColorInstance(it) }
     }
 
     var playerX by remember { mutableFloatStateOf(0f) }
@@ -148,6 +135,7 @@ fun ThreeDWorld(g: Game) {
                     position = Position(0f, -0.025f, 0f)
                 }
             )
+
             add(
                 CubeNode(
                     engine = engine,
@@ -213,35 +201,56 @@ fun ThreeDWorld(g: Game) {
         }
     }
 
-    // Городские кварталы
-    val cityBuildings = remember(engine, buildingMaterials) {
+    // ГОРОД: настоящие 3D-модели зданий из assets/models/city
+    val cityBuildingNodes = remember(engine, modelLoader) {
         buildList {
             var index = 0
 
-            for (x in -210..210 step 30) {
-                for (z in -210..210 step 30) {
+            for (x in -210..210 step 60) {
+                for (z in -210..210 step 60) {
+
+                    // Оставляем свободными места под дороги
                     if (abs(x) % 60 < 15 || abs(z) % 60 < 15) {
                         continue
                     }
 
-                    val height = 8f + ((index * 13) % 34)
-                    val width = 12f + ((index % 3) * 2f)
-                    val depth = 12f + ((index % 4) * 1.5f)
+                    // Чередуем две модели зданий
+                    val assetPath = if (index % 3 == 0) {
+                        "models/city/Building_Small_1.glb"
+                    } else {
+                        "models/city/Building_Medium_2_001.glb"
+                    }
 
-                    add(
-                        CubeNode(
-                            engine = engine,
-                            size = Size(width, height, depth),
-                            materialInstance =
-                                buildingMaterials[index % buildingMaterials.size]
+                    val building = runCatching {
+                        val instance = modelLoader.createModelInstance(
+                            assetFileLocation = assetPath
+                        )
+
+                        val scale = if (index % 3 == 0) {
+                            13f
+                        } else {
+                            23f
+                        }
+
+                        ModelNode(
+                            modelInstance = instance,
+                            scaleToUnits = scale
                         ).apply {
                             position = Position(
                                 x.toFloat(),
-                                height / 2f,
+                                0f,
                                 z.toFloat()
                             )
+
+                            rotation = Rotation(
+                                y = ((index % 4) * 90f)
+                            )
                         }
-                    )
+                    }.getOrNull()
+
+                    if (building != null) {
+                        add(building)
+                    }
 
                     index++
                 }
@@ -436,7 +445,7 @@ fun ThreeDWorld(g: Game) {
         add(ground)
         addAll(roads)
         addAll(laneLines)
-        addAll(cityBuildings)
+        addAll(cityBuildingNodes)
         add(beach)
         add(sea)
         add(skyWall)
@@ -571,8 +580,9 @@ fun ThreeDWorld(g: Game) {
 
                     playerHeight = World.eh + 0.55f
 
-                    // В первом лице скрываем собственную модель.
+                    // В первом лице скрываем собственную модель
                     val charY = if (firstPerson) -100f else playerHeight
+
                     val rotation = Rotation(
                         y = Math.toDegrees(playerYaw.toDouble()).toFloat()
                     )
