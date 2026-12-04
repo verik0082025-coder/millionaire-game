@@ -927,7 +927,7 @@ fun DrawScope.drawHit(
 }
 
 @Composable
-fun FirstPersonView(g: Game) {
+fun ThreeDWorld(g: Game) {
     val pif = PI.toFloat()
     val hD = remember { FloatArray(64) }
     val hO = remember { FloatArray(64) }
