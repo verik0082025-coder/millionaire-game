@@ -2,6 +2,7 @@ package com.example.millionaire
 
 import android.content.Context
 import android.os.Bundle
+import android.util.LongSparseArray
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.LinearEasing
@@ -16,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,6 +31,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +42,8 @@ import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -288,129 +293,345 @@ fun Panel(panel: String, g: Game) {
     }
 }
 
-const val MW = 48
-const val MH = 44
-val PALETTE = listOf('1', '2', '3', '4', '5', '6', '7', '8')
+// ---------------------------------------------------------------- МИР
 
-fun blockColor(c: Char): Color = when (c) {
-    '1' -> Color(0xFFBCAAA4)
-    '2' -> Color(0xFF7B1FA2)
-    '3' -> Color(0xFF2E7D32)
-    '4' -> Color(0xFF81D4FA)
-    '5' -> Color(0xFF8D6E63)
-    '6' -> Color(0xFFC62828)
-    '7' -> Color(0xFFECEFF1)
-    '8' -> Color(0xFFFFC107)
-    else -> Color(0xFF546E7A)
+const val RAYS = 120
+const val FLOOR_COLS = 60
+const val ROW_STEP = 14f
+const val MAXD = 36f
+val HAZE = Color(0xFFFFE0B2)
+val PALETTE = listOf('a', 'm', 's', 'g', 'd', 'p', 'w', '1', '7', '6', '4', '5', '2', '8', 'Y', 'T', '3')
+val BCOLORS = listOf(
+    Color(0xFFB0BEC5), Color(0xFFD7A86E), Color(0xFF8D6E63),
+    Color(0xFF78909C), Color(0xFFECEFF1), Color(0xFF5C6BC0)
+)
+
+fun hsh(x: Int, y: Int): Int {
+    var h = x * 374761393 + y * 668265263
+    h = (h xor (h ushr 13)) * 1274126177
+    return h xor (h ushr 16)
 }
 
-fun genMap(): Array<CharArray> {
-    val m = Array(MH) { CharArray(MW) { '.' } }
-    for (y in 0 until 8) for (x in 0 until MW) m[y][x] = '~'
-    for (y in 8 until MH) { m[y][0] = '#'; m[y][MW - 1] = '#' }
-    for (x in 0 until MW) m[MH - 1][x] = '#'
-    var px = 3
-    while (px < MW - 2) { m[9][px] = '3'; px += 5 }
-    px = 6
-    while (px < MW - 2) { m[11][px] = '3'; px += 5 }
-    for (by in 0 until 4) for (bx in 0 until 5) {
-        val ox = 3 + bx * 9
-        val oy = 14 + by * 7
-        val kind = (bx * 2 + by) % 4
-        for (dy in 0 until 5) for (dx in 0 until 6) {
-            val cx = ox + dx
-            val cy = oy + dy
-            if (cx >= MW - 1 || cy >= MH - 1) continue
-            m[cy][cx] = when (kind) {
-                0 -> if (dx % 2 == 0 && dy % 2 == 0) '3' else '.'
-                1 -> '6'
-                2 -> '7'
-                else -> if (dx == 0 || dx == 5 || dy == 0 || dy == 4) '2' else '4'
-            }
-        }
-    }
-    m[12][24] = '.'
-    return m
+fun fmod(a: Int, b: Int): Int = ((a % b) + b) % b
+fun fdiv(a: Int, b: Int): Int = Math.floorDiv(a, b)
+fun wkey(x: Int, y: Int): Long = (x.toLong() shl 32) or (y.toLong() and 0xFFFFFFFFL)
+
+fun isFlat(c: Char): Boolean = "amsgdpw".indexOf(c) >= 0
+
+fun heightOf(c: Char, x: Int, y: Int): Float = when (c) {
+    'B' -> 2f + ((hsh(fdiv(x, 16), fdiv(y, 16)) ushr 8) and 7).toFloat()
+    '1', '2', '4', '5', '6', '7', '8' -> 1f
+    'T', 'Y' -> 4f
+    '3' -> 2.2f
+    else -> 0f
 }
 
-object World {
-    var map: Array<CharArray> = genMap()
-    var version by mutableStateOf(0)
-    var px by mutableStateOf(24.5f)
-    var py by mutableStateOf(12.5f)
-    var pa by mutableStateOf(-1.5708f)
-    var selected by mutableStateOf('1')
-
-    fun cell(x: Int, y: Int): Char = if (y in 0 until MH && x in 0 until MW) map[y][x] else '#'
-
-    fun set(x: Int, y: Int, c: Char) {
-        map[y][x] = c
-        version++
+fun baseBlock(x: Int, y: Int): Char {
+    if (y < -9) return 'w'
+    if (y < 0) {
+        val h = hsh(x, y)
+        return if (y >= -7 && y <= -2 && (h and 15) == 0) '3' else 'd'
     }
-
-    fun serialize(): String = map.joinToString("\n") { String(it) }
-
-    fun load(s: String?) {
-        val rows = s?.split("\n")
-        map = if (rows != null && rows.size == MH && rows.all { it.length == MW }) {
-            Array(MH) { rows[it].toCharArray() }
-        } else {
-            genMap()
-        }
-        map[12][24] = '.'
-        px = 24.5f; py = 12.5f; pa = -1.5708f
-        version++
+    val cx = fmod(x, 16)
+    val cy = fmod(y, 16)
+    val roadX = cx < 3
+    val roadY = cy < 3
+    if (roadX || roadY) {
+        if (roadX && roadY) return 'a'
+        if (roadX && cx == 1) return 'm'
+        if (roadY && cy == 1) return 'm'
+        return 'a'
     }
-
-    fun reset() {
-        map = genMap()
-        px = 24.5f; py = 12.5f; pa = -1.5708f
-        version++
-    }
-
-    fun aim(reach: Float): IntArray {
-        val dx = cos(pa)
-        val dy = sin(pa)
-        var lx = px.toInt()
-        var ly = py.toInt()
-        var t = 0.1f
-        while (t < reach) {
-            val cx = (px + dx * t).toInt()
-            val cy = (py + dy * t).toInt()
-            if (cx != lx || cy != ly) {
-                if (cell(cx, cy) != '.') return intArrayOf(cx, cy, lx, ly)
-                lx = cx
-                ly = cy
-            }
-            t += 0.05f
-        }
-        return intArrayOf(-1, -1, lx, ly)
-    }
-
-    fun place() {
-        val a = aim(2.5f)
-        if (a[2] == px.toInt() && a[3] == py.toInt()) return
-        if (cell(a[2], a[3]) == '.') set(a[2], a[3], selected)
-    }
-
-    fun breakBlock() {
-        val a = aim(4f)
-        if (a[0] < 0) return
-        val c = cell(a[0], a[1])
-        if (c != '#' && c != '~') set(a[0], a[1], '.')
+    if (cx == 3 || cy == 3 || cx == 15 || cy == 15) return 's'
+    val lot = hsh(fdiv(x, 16), fdiv(y, 16))
+    val kind = (lot ushr 3) and 7
+    val inner = cx in 5..13 && cy in 5..13
+    return when {
+        kind < 4 -> if (inner) 'B' else 's'
+        kind < 6 -> if (cx % 4 == 0 && cy % 4 == 0) '3' else 'g'
+        else -> 'p'
     }
 }
 
-fun fpFree(x: Float, y: Float): Boolean = x > 0f && y > 0f && World.cell(x.toInt(), y.toInt()) == '.'
+fun baseFloor(x: Int, y: Int): Char {
+    val b = baseBlock(x, y)
+    return when {
+        isFlat(b) -> b
+        b == '3' -> if (y < 0) 'd' else 'g'
+        else -> 's'
+    }
+}
+
+fun blockAt(x: Int, y: Int): Char = World.edits.get(wkey(x, y)) ?: baseBlock(x, y)
+
+fun floorOf(x: Int, y: Int): Char {
+    val c = blockAt(x, y)
+    return if (isFlat(c)) c else baseFloor(x, y)
+}
 
 fun fpShade(c: Color, k: Float): Color {
     val m = k.coerceIn(0f, 1f)
     return Color(c.red * m, c.green * m, c.blue * m, 1f)
 }
 
+fun mix(a: Color, b: Color, t: Float): Color {
+    val k = t.coerceIn(0f, 1f)
+    return Color(
+        a.red + (b.red - a.red) * k,
+        a.green + (b.green - a.green) * k,
+        a.blue + (b.blue - a.blue) * k,
+        1f
+    )
+}
+
+fun wallColor(c: Char, x: Int, y: Int): Color = when (c) {
+    'B' -> BCOLORS[((hsh(fdiv(x, 16), fdiv(y, 16)) ushr 12) and 255) % BCOLORS.size]
+    '1' -> Color(0xFFB0B0B0)
+    '2' -> Color(0xFF7B1FA2)
+    '4' -> Color(0xFF81D4FA)
+    '5' -> Color(0xFF8D6E63)
+    '6' -> Color(0xFFC62828)
+    '7' -> Color(0xFFECEFF1)
+    '8' -> Color(0xFFFFC107)
+    'T' -> Color(0xFF4FC3F7)
+    'Y' -> Color(0xFFB71C1C)
+    '3' -> Color(0xFF2E7D32)
+    else -> Color(0xFF546E7A)
+}
+
+fun floorColor(c: Char, wx: Float, wy: Float, t: Float): Color {
+    val ix = floor(wx).toInt()
+    val iy = floor(wy).toInt()
+    val fx = wx - ix
+    val fy = wy - iy
+    val n = 0.85f + (hsh(ix, iy) and 7) / 7f * 0.15f
+    return when (c) {
+        'a' -> fpShade(Color(0xFF454B52), n)
+        'm' -> if (((ix + iy) and 1) == 0) Color(0xFFFFD54F) else fpShade(Color(0xFF454B52), n)
+        's' -> if (fx < 0.06f || fy < 0.06f) Color(0xFF8D9399) else fpShade(Color(0xFFC4C9CE), n)
+        'g' -> fpShade(Color(0xFF4CAF50), n)
+        'd' -> fpShade(Color(0xFFE8C98A), n)
+        'p' -> if (fx < 0.05f || fy < 0.05f) Color(0xFF9E8F7A)
+        else if (((ix + iy) and 1) == 0) fpShade(Color(0xFFD9C7A3), n)
+        else fpShade(Color(0xFFC9B48C), n)
+        'w' -> {
+            val s = sin((wx + wy) * 1.6f + t * 2f) * 0.5f + 0.5f
+            mix(Color(0xFF1565C0), Color(0xFF4FC3F7), s * 0.5f)
+        }
+        else -> Color(0xFFE8C98A)
+    }
+}
+
+fun swatch(c: Char): Color = if (isFlat(c)) floorColor(c, 0.5f, 0.5f, 0f) else wallColor(c, 0, 0)
+
+fun blockName(c: Char): String = when (c) {
+    'a' -> "Асфальт"
+    'm' -> "Разметка"
+    's' -> "Тротуар"
+    'g' -> "Трава"
+    'd' -> "Песок"
+    'p' -> "Плитка"
+    'w' -> "Вода"
+    '1' -> "Бетон"
+    '2' -> "Неон"
+    '4' -> "Стекло"
+    '5' -> "Дерево"
+    '6' -> "Кирпич"
+    '7' -> "Белая стена"
+    '8' -> "Золото"
+    'T' -> "Стеклянная башня (4 эт.)"
+    'Y' -> "Кирпичный дом (4 эт.)"
+    '3' -> "Пальма"
+    else -> "?"
+}
+
+object World {
+    val edits = LongSparseArray<Char>()
+    var version by mutableStateOf(0)
+    var px by mutableStateOf(24.5f)
+    var py by mutableStateOf(-4.5f)
+    var pa by mutableStateOf(-1.5708f)
+    var pitch by mutableStateOf(0f)
+    var eh by mutableStateOf(0.5f)
+    var flying by mutableStateOf(false)
+    var vz = 0f
+    var time by mutableStateOf(0f)
+    var selected by mutableStateOf('6')
+
+    fun spawn() {
+        px = 24.5f; py = -4.5f; pa = -1.5708f; pitch = 0f; eh = 0.5f
+        flying = false; vz = 0f
+    }
+
+    fun set(x: Int, y: Int, c: Char) {
+        edits.put(wkey(x, y), c)
+        version++
+    }
+
+    fun reset() {
+        edits.clear()
+        spawn()
+        version++
+    }
+
+    fun serialize(): String {
+        val sb = StringBuilder()
+        for (i in 0 until edits.size()) {
+            val k = edits.keyAt(i)
+            sb.append(k shr 32).append(',').append(k.toInt()).append(',').append(edits.valueAt(i)).append('\n')
+        }
+        return sb.toString()
+    }
+
+    fun load(s: String?) {
+        edits.clear()
+        if (s != null) {
+            for (line in s.lineSequence()) {
+                val p = line.split(",")
+                if (p.size == 3 && p[2].isNotEmpty()) {
+                    val x = p[0].toIntOrNull()
+                    val y = p[1].toIntOrNull()
+                    if (x != null && y != null) edits.put(wkey(x, y), p[2][0])
+                }
+            }
+        }
+        spawn()
+        version++
+    }
+
+    fun diffs(shadow: Map<Long, Char>, max: Int): List<Pair<Long, Char>> {
+        val out = ArrayList<Pair<Long, Char>>()
+        for (i in 0 until edits.size()) {
+            val k = edits.keyAt(i)
+            val c = edits.valueAt(i)
+            if (shadow[k] != c) {
+                out.add(Pair(k, c))
+                if (out.size >= max) break
+            }
+        }
+        return out
+    }
+
+    fun groundH(x: Float, y: Float): Float {
+        val ix = floor(x).toInt()
+        val iy = floor(y).toInt()
+        return heightOf(blockAt(ix, iy), ix, iy)
+    }
+
+    fun canStand(x: Float, y: Float, feet: Float, fly: Boolean): Boolean {
+        val ix = floor(x).toInt()
+        val iy = floor(y).toInt()
+        val c = blockAt(ix, iy)
+        if (c == 'w' && !fly) return false
+        return heightOf(c, ix, iy) <= feet + 1.01f
+    }
+
+    fun place() {
+        val dx = cos(pa)
+        val dy = sin(pa)
+        var tx = floor(px + dx * 1.6f).toInt()
+        var ty = floor(py + dy * 1.6f).toInt()
+        if (tx == floor(px).toInt() && ty == floor(py).toInt()) {
+            tx = floor(px + dx * 2.2f).toInt()
+            ty = floor(py + dy * 2.2f).toInt()
+        }
+        set(tx, ty, selected)
+    }
+
+    fun breakBlock() {
+        val dx = cos(pa)
+        val dy = sin(pa)
+        var bx = floor(px + dx * 1.5f).toInt()
+        var by = floor(py + dy * 1.5f).toInt()
+        var t = 0.4f
+        while (t < 5f) {
+            val ix = floor(px + dx * t).toInt()
+            val iy = floor(py + dy * t).toInt()
+            if (heightOf(blockAt(ix, iy), ix, iy) > 0f) {
+                bx = ix
+                by = iy
+                break
+            }
+            t += 0.1f
+        }
+        set(bx, by, baseFloor(bx, by))
+    }
+}
+
+fun DrawScope.drawHit(
+    xs: Float, cw: Float, h: Float, horizon: Float, eh: Float,
+    bh: Float, dIn: Float, dOut: Float, c: Char, mx: Int, my: Int, side: Int, u: Float
+) {
+    val unit = h / dIn
+    val yTop = horizon - (bh - eh) * unit
+    val yBot = horizon + eh * unit
+    val fogT = (dIn / MAXD) * (dIn / MAXD) * 0.75f
+    val k = (1f / (1f + dIn * 0.06f)).coerceIn(0.4f, 1f) * (if (side == 1) 0.82f else 1f)
+    val wdt = cw + 1f
+    fun col(base: Color): Color = mix(fpShade(base, k), HAZE, fogT)
+
+    if (c == '3') {
+        val yT = horizon - (1.3f - eh) * unit
+        if (u > 0.4f && u < 0.6f) drawRect(col(Color(0xFF6D4C41)), Offset(xs, yT), Size(wdt, yBot - yT))
+        if (u > 0.08f && u < 0.92f) drawRect(col(Color(0xFF2E7D32)), Offset(xs, yTop), Size(wdt, yT - yTop))
+        return
+    }
+
+    val base = wallColor(c, mx, my)
+    if (eh > bh) {
+        val roofTop = horizon + (eh - bh) * h / dOut
+        if (yTop > roofTop) {
+            drawRect(col(mix(base, Color(0xFF263238), 0.45f)), Offset(xs, roofTop), Size(wdt, yTop - roofTop))
+        }
+    }
+    drawRect(col(base), Offset(xs, yTop), Size(wdt, yBot - yTop))
+
+    when (c) {
+        'B', 'T', '4' -> if (unit > 12f) {
+            val floors = bh.toInt().coerceAtLeast(1)
+            val per = if (c == 'T') 5f else 3f
+            val fu = u * per - floor(u * per)
+            if (fu > 0.2f && fu < 0.8f) {
+                val cellI = floor(u * per).toInt()
+                for (f in 0 until floors) {
+                    val y1 = horizon - ((f + 0.75f) - eh) * unit
+                    val y0 = horizon - ((f + 0.3f) - eh) * unit
+                    val lit = (hsh(mx * 7 + f, my * 13 + cellI + side) and 3) != 0
+                    val wc = if (lit) Color(0xFFFFF59D) else Color(0xFF37474F)
+                    drawRect(col(wc), Offset(xs, y1), Size(wdt, y0 - y1))
+                }
+            }
+        }
+        '6', 'Y' -> if (unit > 10f) {
+            val lines = (bh / 0.25f).toInt().coerceAtMost(20)
+            val th = (unit * 0.03f).coerceAtLeast(1f)
+            for (l in 1 until lines) {
+                val yy = horizon - (l * 0.25f - eh) * unit
+                drawRect(col(Color(0xFFD7CCC8)), Offset(xs, yy), Size(wdt, th))
+            }
+        }
+        '5' -> {
+            val fu = u * 4f - floor(u * 4f)
+            if (fu < 0.08f) drawRect(col(Color(0xFF5D4037)), Offset(xs, yTop), Size(wdt, yBot - yTop))
+        }
+        '2' -> drawRect(col(Color(0xFFE040FB)), Offset(xs, yTop), Size(wdt, (unit * 0.06f).coerceAtLeast(2f)))
+        '8' -> if (u > 0.45f && u < 0.55f) {
+            drawRect(col(Color(0xFFFFF59D)), Offset(xs, yTop), Size(wdt, yBot - yTop))
+        }
+    }
+}
+
 @Composable
 fun FirstPersonView(g: Game) {
     val pif = PI.toFloat()
+    val hD = remember { FloatArray(64) }
+    val hO = remember { FloatArray(64) }
+    val hH = remember { FloatArray(64) }
+    val hU = remember { FloatArray(64) }
+    val hC = remember { CharArray(64) }
+    val hX = remember { IntArray(64) }
+    val hY = remember { IntArray(64) }
+    val hS = remember { IntArray(64) }
 
     LaunchedEffect(Unit) {
         var last = 0L
@@ -418,18 +639,27 @@ fun FirstPersonView(g: Game) {
             withFrameNanos { now ->
                 if (last != 0L) {
                     val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
+                    World.time += dt
+                    val fly = World.flying
                     val fwd = -g.jy
                     val str = g.jx
-                    val sp = (if (g.sprint) 4.5f else 2.5f) * dt
+                    val sp = (if (g.sprint) 4.5f else 2.5f) * dt * (if (fly) 2f else 1f)
                     val a = World.pa
                     val dx = (cos(a) * fwd - sin(a) * str) * sp
                     val dy = (sin(a) * fwd + cos(a) * str) * sp
-                    val mx = if (dx > 0f) 0.2f else -0.2f
-                    val my = if (dy > 0f) 0.2f else -0.2f
+                    val feet = World.eh - 0.5f
                     val cx = World.px
                     val cy = World.py
-                    if (fpFree(cx + dx + mx, cy)) World.px = cx + dx
-                    if (fpFree(World.px, cy + dy + my)) World.py = cy + dy
+                    val mxm = if (dx > 0f) 0.2f else -0.2f
+                    val mym = if (dy > 0f) 0.2f else -0.2f
+                    if (World.canStand(cx + dx + mxm, cy, feet, fly)) World.px = cx + dx
+                    if (World.canStand(World.px, cy + dy + mym, feet, fly)) World.py = cy + dy
+                    val gh = World.groundH(World.px, World.py)
+                    if (fly) {
+                        World.eh = (World.eh + World.vz * 6f * dt).coerceIn(0.5f + gh, 40f)
+                    } else {
+                        World.eh += (0.5f + gh - World.eh) * (dt * 8f).coerceAtMost(1f)
+                    }
                 }
                 last = now
             }
@@ -441,6 +671,7 @@ fun FirstPersonView(g: Game) {
             detectDragGestures { change, d ->
                 change.consume()
                 World.pa += d.x * 0.006f
+                World.pitch = (World.pitch + d.y * 0.0012f).coerceIn(-0.45f, 0.45f)
             }
         }
     ) {
@@ -449,48 +680,69 @@ fun FirstPersonView(g: Game) {
         val x = World.px
         val y = World.py
         val ang = World.pa
+        val eh = World.eh
+        val tm = World.time
         val w = size.width
         val h = size.height
-        val horizon = h * 0.5f
+        val horizon = h * (0.5f + World.pitch)
+        val hz = horizon.coerceIn(0f, h)
 
-        drawRect(
-            Brush.verticalGradient(
-                listOf(Color(0xFFFF7043), Color(0xFFFFB74D), Color(0xFFFFE0B2)), 0f, horizon
-            ),
-            Offset(0f, 0f), Size(w, horizon)
-        )
+        if (hz > 1f) {
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(Color(0xFFFF7043), Color(0xFFFFB74D), HAZE), 0f, hz
+                ),
+                Offset(0f, 0f), Size(w, hz)
+            )
+        }
 
         var sd = -1.5708f - ang
         while (sd > pif) sd -= 2 * pif
         while (sd < -pif) sd += 2 * pif
         if (abs(sd) < 1.2f) {
             val sxp = w / 2f + tan(sd) / 0.66f * (w / 2f)
-            drawCircle(Color(0x44FFF176), h * 0.16f, Offset(sxp, h * 0.42f))
-            drawCircle(Color(0xFFFFF176), h * 0.08f, Offset(sxp, h * 0.42f))
+            val syp = horizon - h * 0.12f
+            drawCircle(Color(0x44FFF176), h * 0.16f, Offset(sxp, syp))
+            drawCircle(Color(0xFFFFF176), h * 0.08f, Offset(sxp, syp))
         }
 
-        drawRect(
-            Brush.verticalGradient(listOf(Color(0xFF0D47A1), Color(0xFF4FC3F7)), h * 0.46f, horizon),
-            Offset(0f, h * 0.46f), Size(w, h * 0.04f)
-        )
-        drawRect(
-            Brush.verticalGradient(listOf(Color(0xFFF7E3B5), Color(0xFFD7A860)), horizon, h),
-            Offset(0f, horizon), Size(w, h - horizon)
-        )
+        drawRect(HAZE, Offset(0f, hz), Size(w, h - hz))
 
-        val n = 160
-        val cw = w / n
         val dirX = cos(ang)
         val dirY = sin(ang)
         val plX = -dirY * 0.66f
         val plY = dirX * 0.66f
 
-        for (i in 0 until n) {
-            val camX = 2f * i / n - 1f
+        val fw = w / FLOOR_COLS
+        var yy = (horizon + 2f).coerceAtLeast(0f)
+        while (yy < h) {
+            val yc = yy + ROW_STEP / 2f
+            val dy0 = yc - horizon
+            if (dy0 > 1f) {
+                val d = eh * h / dy0
+                if (d < MAXD) {
+                    val tt = (d / MAXD) * (d / MAXD) * 0.75f
+                    val kk = (1f / (1f + d * 0.04f)).coerceIn(0.5f, 1f)
+                    for (j in 0 until FLOOR_COLS) {
+                        val cam = 2f * (j + 0.5f) / FLOOR_COLS - 1f
+                        val wx = x + (dirX + plX * cam) * d
+                        val wy = y + (dirY + plY * cam) * d
+                        val c = floorOf(floor(wx).toInt(), floor(wy).toInt())
+                        val colr = mix(fpShade(floorColor(c, wx, wy, tm), kk), HAZE, tt)
+                        drawRect(colr, Offset(j * fw, yy), Size(fw + 1f, ROW_STEP + 1f))
+                    }
+                }
+            }
+            yy += ROW_STEP
+        }
+
+        val cw = w / RAYS
+        for (i in 0 until RAYS) {
+            val camX = 2f * i / RAYS - 1f
             val rdx = dirX + plX * camX
             val rdy = dirY + plY * camX
-            var mx = x.toInt()
-            var my = y.toInt()
+            var mx = floor(x).toInt()
+            var my = floor(y).toInt()
             val ddx = if (rdx == 0f) 1e9f else abs(1f / rdx)
             val ddy = if (rdy == 0f) 1e9f else abs(1f / rdy)
             val stx: Int
@@ -499,40 +751,43 @@ fun FirstPersonView(g: Game) {
             var sdy: Float
             if (rdx < 0f) { stx = -1; sdx = (x - mx) * ddx } else { stx = 1; sdx = (mx + 1f - x) * ddx }
             if (rdy < 0f) { sty = -1; sdy = (y - my) * ddy } else { sty = 1; sdy = (my + 1f - y) * ddy }
-            var side = 0
-            var hit = '#'
+            var nh = 0
             var guard = 0
-            while (guard < 80) {
-                if (sdx < sdy) { sdx += ddx; mx += stx; side = 0 } else { sdy += ddy; my += sty; side = 1 }
-                val c = World.cell(mx, my)
-                if (c != '.') { hit = c; break }
+            while (guard < 80 && nh < 60) {
+                val side: Int
+                val d0: Float
+                if (sdx < sdy) { d0 = sdx; sdx += ddx; mx += stx; side = 0 } else { d0 = sdy; sdy += ddy; my += sty; side = 1 }
+                if (d0 > MAXD) break
+                val c = blockAt(mx, my)
+                val bh = heightOf(c, mx, my)
+                if (bh > 0f) {
+                    if (nh > 0 && c != '3' && hC[nh - 1] == c && hH[nh - 1] == bh && abs(hO[nh - 1] - d0) < 1e-4f) {
+                        hO[nh - 1] = min(sdx, sdy)
+                    } else {
+                        val dIn = if (d0 < 0.05f) 0.05f else d0
+                        hD[nh] = dIn
+                        hO[nh] = min(sdx, sdy)
+                        hH[nh] = bh
+                        hC[nh] = c
+                        hX[nh] = mx
+                        hY[nh] = my
+                        hS[nh] = side
+                        hU[nh] = if (side == 0) {
+                            val wy = y + rdy * dIn
+                            wy - floor(wy)
+                        } else {
+                            val wx = x + rdx * dIn
+                            wx - floor(wx)
+                        }
+                        nh++
+                        if (c != '3' && horizon - (bh - eh) * h / dIn <= 0f) break
+                    }
+                }
                 guard++
             }
-            val dist = (if (side == 0) sdx - ddx else sdy - ddy).coerceAtLeast(0.05f)
-            val lineH = h / dist
-            val bottom = horizon + lineH * 0.5f
             val xs = i * cw
-            val k = (1f / (1f + dist * 0.08f)).coerceIn(0.3f, 1f) * (if (side == 1) 0.8f else 1f)
-
-            when (hit) {
-                '~' -> drawRect(
-                    fpShade(Color(0xFF1E88E5), k + 0.35f),
-                    Offset(xs, horizon), Size(cw + 1f, bottom - horizon)
-                )
-                '3' -> {
-                    val trunkTop = bottom - lineH * 0.7f
-                    val leafTop = bottom - lineH * 1.2f
-                    drawRect(fpShade(Color(0xFF6D4C41), k), Offset(xs, trunkTop), Size(cw + 1f, bottom - trunkTop))
-                    drawRect(fpShade(Color(0xFF2E7D32), k), Offset(xs, leafTop), Size(cw + 1f, trunkTop - leafTop))
-                }
-                '2' -> {
-                    drawRect(fpShade(Color(0xFF7B1FA2), k), Offset(xs, bottom - lineH), Size(cw + 1f, lineH))
-                    drawRect(fpShade(Color(0xFFE040FB), k), Offset(xs, bottom - lineH), Size(cw + 1f, lineH * 0.06f))
-                }
-                else -> drawRect(
-                    fpShade(blockColor(hit), k),
-                    Offset(xs, bottom - lineH), Size(cw + 1f, lineH)
-                )
+            for (q in nh - 1 downTo 0) {
+                drawHit(xs, cw, h, horizon, eh, hH[q], hD[q], hO[q], hC[q], hX[q], hY[q], hS[q], hU[q])
             }
         }
     }
@@ -550,12 +805,13 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
     val pad = PaddingValues(4.dp)
 
     fun save() {
+        if (Net.room.isNotEmpty()) return
         ctx.getSharedPreferences("verzu", Context.MODE_PRIVATE)
-            .edit().putString("map", World.serialize()).apply()
+            .edit().putString("edits", World.serialize()).apply()
     }
 
     LaunchedEffect(Unit) {
-        World.load(ctx.getSharedPreferences("verzu", Context.MODE_PRIVATE).getString("map", null))
+        World.load(ctx.getSharedPreferences("verzu", Context.MODE_PRIVATE).getString("edits", null))
     }
 
     if (g.mode == 2 && g.money >= 1_000_000 && !won) {
@@ -624,6 +880,14 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
             )
         ) { Text(if (build) "🔨 Строить: ВКЛ" else "🔨 Строить") }
 
+        Button(
+            onClick = { World.flying = !World.flying; World.vz = 0f },
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 152.dp, end = 8.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (World.flying) Color(0xFF0288D1) else MaterialTheme.colorScheme.primary
+            )
+        ) { Text(if (World.flying) "🕊 Полёт: ВКЛ" else "🕊 Полёт") }
+
         Column(
             Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -654,7 +918,7 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
 
         if (build) {
             Column(
-                Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
+                Modifier.align(Alignment.CenterEnd).padding(end = 160.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(onClick = { World.place(); save() }) { Text("➕ Поставить", fontSize = 13.sp) }
@@ -664,24 +928,60 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB71C1C))
                 ) { Text("🗑 Сброс", fontSize = 13.sp) }
             }
-            Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp)
-                    .background(Color(0x99000000), RoundedCornerShape(10.dp)).padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Column(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                PALETTE.forEach { c ->
-                    val sel = World.selected == c
-                    Box(
-                        Modifier.size(34.dp)
-                            .background(blockColor(c), RoundedCornerShape(6.dp))
-                            .border(
-                                if (sel) 3.dp else 1.dp,
-                                if (sel) Color.White else Color(0x66FFFFFF),
-                                RoundedCornerShape(6.dp)
-                            )
-                            .clickable { World.selected = c }
-                    )
+                Text(
+                    blockName(World.selected),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    modifier = Modifier.background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    Modifier.widthIn(max = 380.dp)
+                        .background(Color(0x99000000), RoundedCornerShape(10.dp))
+                        .horizontalScroll(rememberScrollState())
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PALETTE.forEach { c ->
+                        val sel = World.selected == c
+                        Box(
+                            Modifier.size(34.dp)
+                                .background(swatch(c), RoundedCornerShape(6.dp))
+                                .border(
+                                    if (sel) 3.dp else 1.dp,
+                                    if (sel) Color.White else Color(0x66FFFFFF),
+                                    RoundedCornerShape(6.dp)
+                                )
+                                .clickable { World.selected = c }
+                        )
+                    }
                 }
+            }
+        }
+
+        if (World.flying) {
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(end = 112.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    Modifier.size(56.dp).background(Color(0x99000000), CircleShape)
+                        .pointerInput(Unit) {
+                            detectTapGestures(onPress = { World.vz = 1f; tryAwaitRelease(); World.vz = 0f })
+                        },
+                    contentAlignment = Alignment.Center
+                ) { Text("▲", color = Color.White, fontSize = 22.sp) }
+                Box(
+                    Modifier.size(56.dp).background(Color(0x99000000), CircleShape)
+                        .pointerInput(Unit) {
+                            detectTapGestures(onPress = { World.vz = -1f; tryAwaitRelease(); World.vz = 0f })
+                        },
+                    contentAlignment = Alignment.Center
+                ) { Text("▼", color = Color.White, fontSize = 22.sp) }
             }
         }
 
