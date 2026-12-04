@@ -580,6 +580,7 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         FirstPersonView(g)
+        PlayersOverlay()
 
         if (panel.isEmpty()) {
             Text("+", Modifier.align(Alignment.Center), color = Color.White, fontSize = 26.sp)
@@ -700,5 +701,6 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
             contentAlignment = Alignment.Center
         ) { Text("🏃", fontSize = 30.sp) }
         PhoneButton(g)
+        MultiplayerLayer(g)
     }
 }
