@@ -140,19 +140,31 @@ fun ThreeDWorld(g: Game) {
     val roads = remember(engine, roadMaterial) {
         buildList {
             add(
-                CubeNode(engine, Size(14f, 0.05f, 500f), roadMaterial).apply {
+                CubeNode(
+                    engine = engine,
+                    size = Size(14f, 0.05f, 500f),
+                    materialInstance = roadMaterial
+                ).apply {
                     position = Position(0f, -0.025f, 0f)
                 }
             )
             add(
-                CubeNode(engine, Size(500f, 0.05f, 14f), roadMaterial).apply {
+                CubeNode(
+                    engine = engine,
+                    size = Size(500f, 0.05f, 14f),
+                    materialInstance = roadMaterial
+                ).apply {
                     position = Position(0f, -0.025f, 0f)
                 }
             )
 
             for (x in listOf(-120f, -60f, 60f, 120f)) {
                 add(
-                    CubeNode(engine, Size(8f, 0.05f, 500f), roadMaterial).apply {
+                    CubeNode(
+                        engine = engine,
+                        size = Size(8f, 0.05f, 500f),
+                        materialInstance = roadMaterial
+                    ).apply {
                         position = Position(x, -0.025f, 0f)
                     }
                 )
@@ -160,7 +172,11 @@ fun ThreeDWorld(g: Game) {
 
             for (z in listOf(-120f, -60f, 60f, 120f)) {
                 add(
-                    CubeNode(engine, Size(500f, 0.05f, 8f), roadMaterial).apply {
+                    CubeNode(
+                        engine = engine,
+                        size = Size(500f, 0.05f, 8f),
+                        materialInstance = roadMaterial
+                    ).apply {
                         position = Position(0f, -0.025f, z)
                     }
                 )
@@ -168,11 +184,16 @@ fun ThreeDWorld(g: Game) {
         }
     }
 
+    // Разметка дорог
     val laneLines = remember(engine, lineMaterial) {
         buildList {
             for (z in -240..240 step 12) {
                 add(
-                    CubeNode(engine, Size(0.22f, 0.025f, 4f), lineMaterial).apply {
+                    CubeNode(
+                        engine = engine,
+                        size = Size(0.22f, 0.025f, 4f),
+                        materialInstance = lineMaterial
+                    ).apply {
                         position = Position(0f, 0.025f, z.toFloat())
                     }
                 )
@@ -180,7 +201,11 @@ fun ThreeDWorld(g: Game) {
 
             for (x in -240..240 step 12) {
                 add(
-                    CubeNode(engine, Size(4f, 0.025f, 0.22f), lineMaterial).apply {
+                    CubeNode(
+                        engine = engine,
+                        size = Size(4f, 0.025f, 0.22f),
+                        materialInstance = lineMaterial
+                    ).apply {
                         position = Position(x.toFloat(), 0.025f, 0f)
                     }
                 )
@@ -227,9 +252,9 @@ fun ThreeDWorld(g: Game) {
     // Пляж
     val beach = remember(engine, sandMaterial) {
         CubeNode(
-            engine,
-            Size(55f, 0.22f, 500f),
-            sandMaterial
+            engine = engine,
+            size = Size(55f, 0.22f, 500f),
+            materialInstance = sandMaterial
         ).apply {
             position = Position(205f, -0.02f, 0f)
         }
@@ -238,9 +263,9 @@ fun ThreeDWorld(g: Game) {
     // Море
     val sea = remember(engine, seaMaterial) {
         CubeNode(
-            engine,
-            Size(190f, 0.25f, 500f),
-            seaMaterial
+            engine = engine,
+            size = Size(190f, 0.25f, 500f),
+            materialInstance = seaMaterial
         ).apply {
             position = Position(327f, -0.04f, 0f)
         }
@@ -249,9 +274,9 @@ fun ThreeDWorld(g: Game) {
     // Голубой горизонт и солнце
     val skyWall = remember(engine, skyMaterial) {
         CubeNode(
-            engine,
-            Size(500f, 110f, 0.5f),
-            skyMaterial
+            engine = engine,
+            size = Size(500f, 110f, 0.5f),
+            materialInstance = skyMaterial
         ).apply {
             position = Position(0f, 48f, -245f)
         }
@@ -259,9 +284,9 @@ fun ThreeDWorld(g: Game) {
 
     val sun = remember(engine, sunMaterial) {
         CubeNode(
-            engine,
-            Size(7f, 7f, 1f),
-            sunMaterial
+            engine = engine,
+            size = Size(7f, 7f, 1f),
+            materialInstance = sunMaterial
         ).apply {
             position = Position(55f, 63f, -235f)
         }
@@ -270,70 +295,114 @@ fun ThreeDWorld(g: Game) {
     // Персонаж
     val playerBody = remember(engine, hoodieMaterial) {
         CubeNode(
-            engine,
-            Size(0.72f, 0.9f, 0.42f),
-            hoodieMaterial
+            engine = engine,
+            size = Size(0.72f, 0.9f, 0.42f),
+            materialInstance = hoodieMaterial
         )
     }
 
     val playerHead = remember(engine, skinMaterial) {
         CubeNode(
-            engine,
-            Size(0.58f, 0.62f, 0.48f),
-            skinMaterial
+            engine = engine,
+            size = Size(0.58f, 0.62f, 0.48f),
+            materialInstance = skinMaterial
         )
     }
 
     val playerHair = remember(engine, hairMaterial) {
         CubeNode(
-            engine,
-            Size(0.62f, 0.25f, 0.52f),
-            hairMaterial
+            engine = engine,
+            size = Size(0.62f, 0.25f, 0.52f),
+            materialInstance = hairMaterial
         )
     }
 
     val eyeLeft = remember(engine, whiteMaterial) {
-        CubeNode(engine, Size(0.17f, 0.11f, 0.035f), whiteMaterial)
+        CubeNode(
+            engine = engine,
+            size = Size(0.17f, 0.11f, 0.035f),
+            materialInstance = whiteMaterial
+        )
     }
 
     val eyeRight = remember(engine, whiteMaterial) {
-        CubeNode(engine, Size(0.17f, 0.11f, 0.035f), whiteMaterial)
+        CubeNode(
+            engine = engine,
+            size = Size(0.17f, 0.11f, 0.035f),
+            materialInstance = whiteMaterial
+        )
     }
 
     val pupilLeft = remember(engine, blackMaterial) {
-        CubeNode(engine, Size(0.075f, 0.08f, 0.025f), blackMaterial)
+        CubeNode(
+            engine = engine,
+            size = Size(0.075f, 0.08f, 0.025f),
+            materialInstance = blackMaterial
+        )
     }
 
     val pupilRight = remember(engine, blackMaterial) {
-        CubeNode(engine, Size(0.075f, 0.08f, 0.025f), blackMaterial)
+        CubeNode(
+            engine = engine,
+            size = Size(0.075f, 0.08f, 0.025f),
+            materialInstance = blackMaterial
+        )
     }
 
     val eyebrowLeft = remember(engine, hairMaterial) {
-        CubeNode(engine, Size(0.19f, 0.045f, 0.035f), hairMaterial)
+        CubeNode(
+            engine = engine,
+            size = Size(0.19f, 0.045f, 0.035f),
+            materialInstance = hairMaterial
+        )
     }
 
     val eyebrowRight = remember(engine, hairMaterial) {
-        CubeNode(engine, Size(0.19f, 0.045f, 0.035f), hairMaterial)
+        CubeNode(
+            engine = engine,
+            size = Size(0.19f, 0.045f, 0.035f),
+            materialInstance = hairMaterial
+        )
     }
 
     val mouth = remember(engine, blackMaterial) {
-        CubeNode(engine, Size(0.10f, 0.13f, 0.035f), blackMaterial)
+        CubeNode(
+            engine = engine,
+            size = Size(0.10f, 0.13f, 0.035f),
+            materialInstance = blackMaterial
+        )
     }
 
     val stringLeft = remember(engine, whiteMaterial) {
-        CubeNode(engine, Size(0.035f, 0.38f, 0.025f), whiteMaterial)
+        CubeNode(
+            engine = engine,
+            size = Size(0.035f, 0.38f, 0.025f),
+            materialInstance = whiteMaterial
+        )
     }
 
     val stringRight = remember(engine, whiteMaterial) {
-        CubeNode(engine, Size(0.035f, 0.38f, 0.025f), whiteMaterial)
+        CubeNode(
+            engine = engine,
+            size = Size(0.035f, 0.38f, 0.025f),
+            materialInstance = whiteMaterial
+        )
     }
 
     val legLeft = remember(engine, legMaterial) {
-        CubeNode(engine, Size(0.20f, 0.48f, 0.22f), legMaterial)
+        CubeNode(
+            engine = engine,
+            size = Size(0.20f, 0.48f, 0.22f),
+            materialInstance = legMaterial
+        )
     }
 
     val legRight = remember(engine, legMaterial) {
-        CubeNode(engine, Size(0.20f, 0.48f, 0.22f), legMaterial)
+        CubeNode(
+            engine = engine,
+            size = Size(0.20f, 0.48f, 0.22f),
+            materialInstance = legMaterial
+        )
     }
 
     val characterNodes = listOf(
