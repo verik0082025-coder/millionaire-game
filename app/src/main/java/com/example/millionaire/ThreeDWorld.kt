@@ -1,4 +1,3 @@
-
 package com.example.millionaire
 
 import androidx.compose.foundation.background
@@ -18,16 +17,16 @@ import io.github.sceneview.Scene
 import io.github.sceneview.rememberCameraNode
 import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberMainLightNode
+import io.github.sceneview.rememberMaterialLoader
 import io.github.sceneview.rememberModelLoader
 import io.github.sceneview.rememberNodes
 import io.github.sceneview.node.CubeNode
 import io.github.sceneview.node.ModelNode
-import io.github.sceneview.node.Node
 import io.github.sceneview.math.Position
 import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Size
+import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -35,6 +34,7 @@ import kotlin.math.sqrt
 fun ThreeDWorld(g: Game) {
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
+    val materialLoader = rememberMaterialLoader(engine)
 
     val modelInstance = remember(modelLoader) {
         runCatching {
@@ -44,32 +44,26 @@ fun ThreeDWorld(g: Game) {
         }.getOrNull()
     }
 
-    val roadMaterial = remember {
-        io.github.sceneview.rememberMaterialLoader(engine)
-            .createColorInstance(Color(0xFF30343A))
+    val roadMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF30343A))
     }
-    val groundMaterial = remember {
-        io.github.sceneview.rememberMaterialLoader(engine)
-            .createColorInstance(Color(0xFF56834B))
+    val groundMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF56834B))
     }
-    val lineMaterial = remember {
-        io.github.sceneview.rememberMaterialLoader(engine)
-            .createColorInstance(Color(0xFFFFD54F))
+    val lineMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFFFFD54F))
     }
-    val bodyMaterial = remember {
-        io.github.sceneview.rememberMaterialLoader(engine)
-            .createColorInstance(Color(0xFF2878D0))
+    val bodyMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF2878D0))
     }
-    val skinMaterial = remember {
-        io.github.sceneview.rememberMaterialLoader(engine)
-            .createColorInstance(Color(0xFFE6B98A))
+    val skinMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFFE6B98A))
     }
-    val legMaterial = remember {
-        io.github.sceneview.rememberMaterialLoader(engine)
-            .createColorInstance(Color(0xFF20232A))
+    val legMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF20232A))
     }
 
-    val buildingMaterials = remember {
+    val buildingMaterials = remember(materialLoader) {
         listOf(
             Color(0xFF8D9AA5),
             Color(0xFFB7A58D),
@@ -77,21 +71,22 @@ fun ThreeDWorld(g: Game) {
             Color(0xFFD0C5B5),
             Color(0xFF777D86),
             Color(0xFF9B806E)
-        ).map {
-            io.github.sceneview.rememberMaterialLoader(engine)
-                .createColorInstance(it)
-        }
+        ).map { materialLoader.createColorInstance(it) }
     }
 
     var playerX by remember { mutableFloatStateOf(0f) }
-    var playerZ by remember { mutableFloatStateOf(7f) }
+    var playerZ by remember { mutableFloatStateOf(8f) }
+
     var carX by remember { mutableFloatStateOf(0f) }
     var carZ by remember { mutableFloatStateOf(-2f) }
     var carYaw by remember { mutableFloatStateOf(0f) }
     var carSpeed by remember { mutableFloatStateOf(0f) }
+
     var throttle by remember { mutableFloatStateOf(0f) }
     var inCar by remember { mutableStateOf(false) }
     var nearCar by remember { mutableStateOf(false) }
+
+    var lastFrameTime by remember { mutableLongStateOf(0L) }
 
     val cameraNode = rememberCameraNode(engine) {
         position = Position(0f, 3f, 14f)
@@ -150,22 +145,24 @@ fun ThreeDWorld(g: Game) {
             val zPositions = listOf(-32f, -20f, -9f, 10f, 21f, 32f)
 
             var index = 0
+
             for (x in xPositions) {
                 for (z in zPositions) {
                     val height = 7f + ((index * 7) % 14)
                     val width = 5f + ((index % 3) * 0.8f)
                     val depth = 6f + ((index % 2) * 1.5f)
-                    val material = buildingMaterials[index % buildingMaterials.size]
 
                     add(
                         CubeNode(
                             engine = engine,
                             size = Size(width, height, depth),
-                            materialInstance = material
+                            materialInstance =
+                                buildingMaterials[index % buildingMaterials.size]
                         ).apply {
                             position = Position(x, height / 2f, z)
                         }
                     )
+
                     index++
                 }
             }
@@ -240,57 +237,74 @@ fun ThreeDWorld(g: Game) {
             mainLightNode = rememberMainLightNode(engine),
             childNodes = nodes,
             onFrame = { frameTimeNanos ->
-                val dt = 0.016f
+
+                val dt = if (lastFrameTime == 0L) {
+                    0.016f
+                } else {
+                    ((frameTimeNanos - lastFrameTime) / 1_000_000_000f)
+                        .coerceIn(0.001f, 0.05f)
+                }
+
+                lastFrameTime = frameTimeNanos
 
                 if (!inCar) {
-                    val forward = -g.jy
-                    val side = g.jx
                     val walkSpeed = if (g.sprint) 5f else 2.8f
 
-                    playerX += side * walkSpeed * dt
-                    playerZ -= forward * walkSpeed * dt
+                    playerX += g.jx * walkSpeed * dt
+                    playerZ += g.jy * walkSpeed * dt
 
                     playerBody.position =
                         Position(playerX, 1.05f, playerZ)
+
                     playerHead.position =
                         Position(playerX, 1.65f, playerZ)
+
                     playerLegLeft.position =
                         Position(playerX - 0.15f, 0.38f, playerZ)
+
                     playerLegRight.position =
                         Position(playerX + 0.15f, 0.38f, playerZ)
 
                     val dx = playerX - carX
                     val dz = playerZ - carZ
+
                     nearCar = sqrt(dx * dx + dz * dz) < 3.5f
 
                     cameraNode.position =
                         Position(playerX, 3.2f, playerZ + 6.5f)
+
                     cameraNode.lookAt(
                         Position(playerX, 1.1f, playerZ - 1f)
                     )
                 } else {
                     val targetSpeed = throttle * 16f
-                    carSpeed += (targetSpeed - carSpeed) *
-                        min(dt * 2.5f, 1f)
 
-                    carYaw += g.jx * carSpeed * 0.025f * dt * 10f
+                    carSpeed += (targetSpeed - carSpeed) *
+                        (dt * 2.5f).coerceAtMost(1f)
+
+                    carYaw += g.jx * carSpeed * 0.25f * dt
 
                     carX += sin(carYaw) * carSpeed * dt
                     carZ -= cos(carYaw) * carSpeed * dt
 
                     carNode?.position =
                         Position(carX, 0.35f, carZ)
+
                     carNode?.rotation =
                         Rotation(y = Math.toDegrees(carYaw.toDouble()).toFloat())
 
-                    cameraNode.position =
-                        Position(
-                            carX - sin(carYaw) * 1.5f,
-                            3.2f,
-                            carZ + cos(carYaw) * 8f
-                        )
+                    cameraNode.position = Position(
+                        carX - sin(carYaw) * 1.5f,
+                        3.2f,
+                        carZ + cos(carYaw) * 8f
+                    )
+
                     cameraNode.lookAt(
-                        Position(carX, 1.1f, carZ - 1f)
+                        Position(
+                            carX + sin(carYaw) * 2f,
+                            1.1f,
+                            carZ - cos(carYaw) * 2f
+                        )
                     )
                 }
             }
@@ -322,33 +336,46 @@ fun ThreeDWorld(g: Game) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    "Скорость: ${(kotlin.math.abs(carSpeed) * 8f).toInt()} км/ч",
+                    "Скорость: ${(abs(carSpeed) * 8f).toInt()} км/ч",
                     color = Color.White,
                     modifier = Modifier
-                        .background(Color(0xAA111111), RoundedCornerShape(8.dp))
+                        .background(
+                            Color(0xAA111111),
+                            RoundedCornerShape(8.dp)
+                        )
                         .padding(8.dp)
                 )
 
-                DriveButton("ГАЗ", Color(0xFF168A45)) {
-                    throttle = 1f
-                }
+                DriveButton(
+                    label = "ГАЗ",
+                    color = Color(0xFF168A45),
+                    onPressed = { throttle = 1f },
+                    onReleased = { throttle = 0f }
+                )
 
-                DriveButton("ТОРМОЗ", Color(0xFFB3261E)) {
-                    throttle = 0f
-                    carSpeed *= 0.35f
-                }
+                DriveButton(
+                    label = "ТОРМОЗ",
+                    color = Color(0xFFB3261E),
+                    onPressed = { throttle = 0f },
+                    onReleased = { }
+                )
 
-                DriveButton("ЗАДНИЙ ХОД", Color(0xFF455A64)) {
-                    throttle = -0.45f
-                }
+                DriveButton(
+                    label = "ЗАДНИЙ ХОД",
+                    color = Color(0xFF455A64),
+                    onPressed = { throttle = -0.45f },
+                    onReleased = { throttle = 0f }
+                )
 
                 Button(
                     onClick = {
                         inCar = false
                         throttle = 0f
                         carSpeed = 0f
+
                         playerX = carX + 2f
                         playerZ = carZ + 1f
+
                         g.jx = 0f
                         g.jy = 0f
                     }
@@ -360,7 +387,7 @@ fun ThreeDWorld(g: Game) {
 
         if (modelInstance == null) {
             Text(
-                "BMW не загрузилась: проверь файл models/bmw_m5_cs_f90.glb",
+                "BMW не загрузилась. Проверь models/bmw_m5_cs_f90.glb",
                 color = Color.White,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -376,7 +403,10 @@ fun ThreeDWorld(g: Game) {
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(10.dp)
-                .background(Color(0x99000000), RoundedCornerShape(8.dp))
+                .background(
+                    Color(0x99000000),
+                    RoundedCornerShape(8.dp)
+                )
                 .padding(8.dp)
         )
     }
@@ -386,10 +416,9 @@ fun ThreeDWorld(g: Game) {
 private fun DriveButton(
     label: String,
     color: Color,
-    onHold: () -> Unit
+    onPressed: () -> Unit,
+    onReleased: () -> Unit
 ) {
-    var pressed by remember { mutableStateOf(false) }
-
     Box(
         modifier = Modifier
             .width(112.dp)
@@ -398,10 +427,9 @@ private fun DriveButton(
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
-                        pressed = true
-                        onHold()
+                        onPressed()
                         tryAwaitRelease()
-                        pressed = false
+                        onReleased()
                     }
                 )
             },
@@ -414,3 +442,4 @@ private fun DriveButton(
         )
     }
 }
+
