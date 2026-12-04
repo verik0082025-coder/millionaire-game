@@ -1,3 +1,4 @@
+
 package com.example.millionaire
 
 import androidx.compose.foundation.background
@@ -28,6 +29,7 @@ import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Size
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -49,25 +51,41 @@ fun ThreeDWorld(g: Game) {
     val roadMaterial = remember(materialLoader) {
         materialLoader.createColorInstance(Color(0xFF30343A))
     }
-
     val groundMaterial = remember(materialLoader) {
         materialLoader.createColorInstance(Color(0xFF56834B))
     }
-
     val lineMaterial = remember(materialLoader) {
         materialLoader.createColorInstance(Color(0xFFFFD54F))
     }
-
-    val bodyMaterial = remember(materialLoader) {
-        materialLoader.createColorInstance(Color(0xFF2878D0))
-    }
-
     val skinMaterial = remember(materialLoader) {
-        materialLoader.createColorInstance(Color(0xFFE6B98A))
+        materialLoader.createColorInstance(Color(0xFFFFD0A1))
     }
-
+    val hoodieMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF85878E))
+    }
+    val hairMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF21191A))
+    }
+    val whiteMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFFF7F5F0))
+    }
+    val blackMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF17151A))
+    }
     val legMaterial = remember(materialLoader) {
-        materialLoader.createColorInstance(Color(0xFF20232A))
+        materialLoader.createColorInstance(Color(0xFF252832))
+    }
+    val sandMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFFE7C98F))
+    }
+    val seaMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF168EAD))
+    }
+    val skyMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF78BDEB))
+    }
+    val sunMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFFFFD45C))
     }
 
     val buildingMaterials = remember(materialLoader) {
@@ -77,94 +95,113 @@ fun ThreeDWorld(g: Game) {
             Color(0xFF697D8C),
             Color(0xFFD0C5B5),
             Color(0xFF777D86),
-            Color(0xFF9B806E)
-        ).map {
-            materialLoader.createColorInstance(it)
-        }
+            Color(0xFF9B806E),
+            Color(0xFF9DAFC0),
+            Color(0xFFB8A0A0)
+        ).map { materialLoader.createColorInstance(it) }
     }
 
     var playerX by remember { mutableFloatStateOf(0f) }
     var playerZ by remember { mutableFloatStateOf(8f) }
-
     var playerHeight by remember { mutableFloatStateOf(1.05f) }
 
     var cameraYaw by remember { mutableFloatStateOf(0f) }
     var cameraPitch by remember { mutableFloatStateOf(0f) }
+    var playerYaw by remember { mutableFloatStateOf(0f) }
+    var firstPerson by remember { mutableStateOf(true) }
 
     var carX by remember { mutableFloatStateOf(0f) }
     var carZ by remember { mutableFloatStateOf(-2f) }
     var carYaw by remember { mutableFloatStateOf(0f) }
     var carSpeed by remember { mutableFloatStateOf(0f) }
-
     var throttle by remember { mutableFloatStateOf(0f) }
+
     var inCar by remember { mutableStateOf(false) }
     var nearCar by remember { mutableStateOf(false) }
-
     var lastFrameTime by remember { mutableLongStateOf(0L) }
 
     val cameraNode = rememberCameraNode(engine) {
-        position = Position(0f, 3.2f, 14f)
-        lookAt(Position(0f, 1f, 0f))
+        position = Position(0f, 2.2f, 8.3f)
+        lookAt(Position(0f, 1.7f, 0f))
     }
 
+    // Большая территория
     val ground = remember(engine, groundMaterial) {
         CubeNode(
             engine = engine,
-            size = Size(100f, 0.2f, 100f),
+            size = Size(500f, 0.2f, 500f),
             materialInstance = groundMaterial
         ).apply {
             position = Position(0f, -0.15f, 0f)
         }
     }
 
-    val mainRoad = remember(engine, roadMaterial) {
-        CubeNode(
-            engine = engine,
-            size = Size(10f, 0.05f, 90f),
-            materialInstance = roadMaterial
-        ).apply {
-            position = Position(0f, -0.025f, 0f)
-        }
-    }
-
-    val crossRoad = remember(engine, roadMaterial) {
-        CubeNode(
-            engine = engine,
-            size = Size(75f, 0.05f, 9f),
-            materialInstance = roadMaterial
-        ).apply {
-            position = Position(0f, 0f, 0f)
-        }
-    }
-
-    val laneLines = remember(engine, lineMaterial) {
+    // Дороги и проспекты
+    val roads = remember(engine, roadMaterial) {
         buildList {
-            for (z in -40..40 step 5) {
+            add(
+                CubeNode(engine, Size(14f, 0.05f, 500f), roadMaterial).apply {
+                    position = Position(0f, -0.025f, 0f)
+                }
+            )
+            add(
+                CubeNode(engine, Size(500f, 0.05f, 14f), roadMaterial).apply {
+                    position = Position(0f, -0.025f, 0f)
+                }
+            )
+
+            for (x in listOf(-120f, -60f, 60f, 120f)) {
                 add(
-                    CubeNode(
-                        engine = engine,
-                        size = Size(0.18f, 0.025f, 2.2f),
-                        materialInstance = lineMaterial
-                    ).apply {
-                        position = Position(0f, 0.025f, z.toFloat())
+                    CubeNode(engine, Size(8f, 0.05f, 500f), roadMaterial).apply {
+                        position = Position(x, -0.025f, 0f)
+                    }
+                )
+            }
+
+            for (z in listOf(-120f, -60f, 60f, 120f)) {
+                add(
+                    CubeNode(engine, Size(500f, 0.05f, 8f), roadMaterial).apply {
+                        position = Position(0f, -0.025f, z)
                     }
                 )
             }
         }
     }
 
+    val laneLines = remember(engine, lineMaterial) {
+        buildList {
+            for (z in -240..240 step 12) {
+                add(
+                    CubeNode(engine, Size(0.22f, 0.025f, 4f), lineMaterial).apply {
+                        position = Position(0f, 0.025f, z.toFloat())
+                    }
+                )
+            }
+
+            for (x in -240..240 step 12) {
+                add(
+                    CubeNode(engine, Size(4f, 0.025f, 0.22f), lineMaterial).apply {
+                        position = Position(x.toFloat(), 0.025f, 0f)
+                    }
+                )
+            }
+        }
+    }
+
+    // Городские кварталы
     val cityBuildings = remember(engine, buildingMaterials) {
         buildList {
-            val xPositions = listOf(-22f, -14f, 14f, 22f)
-            val zPositions = listOf(-32f, -20f, -9f, 10f, 21f, 32f)
-
             var index = 0
 
-            for (x in xPositions) {
-                for (z in zPositions) {
-                    val height = 7f + ((index * 7) % 14)
-                    val width = 5f + ((index % 3) * 0.8f)
-                    val depth = 6f + ((index % 2) * 1.5f)
+            for (x in -210..210 step 30) {
+                for (z in -210..210 step 30) {
+                    if (abs(x) % 60 < 15 || abs(z) % 60 < 15) {
+                        continue
+                    }
+
+                    val height = 8f + ((index * 13) % 34)
+                    val width = 12f + ((index % 3) * 2f)
+                    val depth = 12f + ((index % 4) * 1.5f)
 
                     add(
                         CubeNode(
@@ -173,7 +210,11 @@ fun ThreeDWorld(g: Game) {
                             materialInstance =
                                 buildingMaterials[index % buildingMaterials.size]
                         ).apply {
-                            position = Position(x, height / 2f, z)
+                            position = Position(
+                                x.toFloat(),
+                                height / 2f,
+                                z.toFloat()
+                            )
                         }
                     )
 
@@ -183,38 +224,136 @@ fun ThreeDWorld(g: Game) {
         }
     }
 
-    val playerBody = remember(engine, bodyMaterial) {
+    // Пляж
+    val beach = remember(engine, sandMaterial) {
         CubeNode(
-            engine = engine,
-            size = Size(0.55f, 0.85f, 0.35f),
-            materialInstance = bodyMaterial
+            engine,
+            Size(55f, 0.22f, 500f),
+            sandMaterial
+        ).apply {
+            position = Position(205f, -0.02f, 0f)
+        }
+    }
+
+    // Море
+    val sea = remember(engine, seaMaterial) {
+        CubeNode(
+            engine,
+            Size(190f, 0.25f, 500f),
+            seaMaterial
+        ).apply {
+            position = Position(327f, -0.04f, 0f)
+        }
+    }
+
+    // Голубой горизонт и солнце
+    val skyWall = remember(engine, skyMaterial) {
+        CubeNode(
+            engine,
+            Size(500f, 110f, 0.5f),
+            skyMaterial
+        ).apply {
+            position = Position(0f, 48f, -245f)
+        }
+    }
+
+    val sun = remember(engine, sunMaterial) {
+        CubeNode(
+            engine,
+            Size(7f, 7f, 1f),
+            sunMaterial
+        ).apply {
+            position = Position(55f, 63f, -235f)
+        }
+    }
+
+    // Персонаж
+    val playerBody = remember(engine, hoodieMaterial) {
+        CubeNode(
+            engine,
+            Size(0.72f, 0.9f, 0.42f),
+            hoodieMaterial
         )
     }
 
     val playerHead = remember(engine, skinMaterial) {
         CubeNode(
-            engine = engine,
-            size = Size(0.32f, 0.32f, 0.32f),
-            materialInstance = skinMaterial
+            engine,
+            Size(0.58f, 0.62f, 0.48f),
+            skinMaterial
         )
     }
 
-    val playerLegLeft = remember(engine, legMaterial) {
+    val playerHair = remember(engine, hairMaterial) {
         CubeNode(
-            engine = engine,
-            size = Size(0.19f, 0.48f, 0.22f),
-            materialInstance = legMaterial
+            engine,
+            Size(0.62f, 0.25f, 0.52f),
+            hairMaterial
         )
     }
 
-    val playerLegRight = remember(engine, legMaterial) {
-        CubeNode(
-            engine = engine,
-            size = Size(0.19f, 0.48f, 0.22f),
-            materialInstance = legMaterial
-        )
+    val eyeLeft = remember(engine, whiteMaterial) {
+        CubeNode(engine, Size(0.17f, 0.11f, 0.035f), whiteMaterial)
     }
 
+    val eyeRight = remember(engine, whiteMaterial) {
+        CubeNode(engine, Size(0.17f, 0.11f, 0.035f), whiteMaterial)
+    }
+
+    val pupilLeft = remember(engine, blackMaterial) {
+        CubeNode(engine, Size(0.075f, 0.08f, 0.025f), blackMaterial)
+    }
+
+    val pupilRight = remember(engine, blackMaterial) {
+        CubeNode(engine, Size(0.075f, 0.08f, 0.025f), blackMaterial)
+    }
+
+    val eyebrowLeft = remember(engine, hairMaterial) {
+        CubeNode(engine, Size(0.19f, 0.045f, 0.035f), hairMaterial)
+    }
+
+    val eyebrowRight = remember(engine, hairMaterial) {
+        CubeNode(engine, Size(0.19f, 0.045f, 0.035f), hairMaterial)
+    }
+
+    val mouth = remember(engine, blackMaterial) {
+        CubeNode(engine, Size(0.10f, 0.13f, 0.035f), blackMaterial)
+    }
+
+    val stringLeft = remember(engine, whiteMaterial) {
+        CubeNode(engine, Size(0.035f, 0.38f, 0.025f), whiteMaterial)
+    }
+
+    val stringRight = remember(engine, whiteMaterial) {
+        CubeNode(engine, Size(0.035f, 0.38f, 0.025f), whiteMaterial)
+    }
+
+    val legLeft = remember(engine, legMaterial) {
+        CubeNode(engine, Size(0.20f, 0.48f, 0.22f), legMaterial)
+    }
+
+    val legRight = remember(engine, legMaterial) {
+        CubeNode(engine, Size(0.20f, 0.48f, 0.22f), legMaterial)
+    }
+
+    val characterNodes = listOf(
+        playerBody,
+        playerHead,
+        playerHair,
+        eyeLeft,
+        eyeRight,
+        pupilLeft,
+        pupilRight,
+        eyebrowLeft,
+        eyebrowRight,
+        mouth,
+        stringLeft,
+        stringRight,
+        legLeft,
+        legRight
+    )
+
+    // BMW
     val carNode = remember(modelInstance) {
         modelInstance?.let {
             ModelNode(
@@ -226,15 +365,14 @@ fun ThreeDWorld(g: Game) {
 
     val nodes = rememberNodes {
         add(ground)
-        add(mainRoad)
-        add(crossRoad)
+        addAll(roads)
         addAll(laneLines)
         addAll(cityBuildings)
-
-        add(playerBody)
-        add(playerHead)
-        add(playerLegLeft)
-        add(playerLegRight)
+        add(beach)
+        add(sea)
+        add(skyWall)
+        add(sun)
+        addAll(characterNodes)
 
         if (carNode != null) {
             add(carNode)
@@ -245,7 +383,7 @@ fun ThreeDWorld(g: Game) {
         mutableListOf<CubeNode>()
     }
 
-    // Обновление построенных игроком блоков.
+    // Постройки из старого редактора
     LaunchedEffect(World.version) {
         nodes.removeAll(editNodes)
         editNodes.clear()
@@ -266,7 +404,8 @@ fun ThreeDWorld(g: Game) {
                 wallColor(block, worldX, worldY)
             }
 
-            val material = materialLoader.createColorInstance(materialColor)
+            val material =
+                materialLoader.createColorInstance(materialColor)
 
             val blockNode = if (isFlat(block)) {
                 CubeNode(
@@ -348,7 +487,10 @@ fun ThreeDWorld(g: Game) {
                     playerX += moveX
                     playerZ += moveZ
 
-                    // Полёт и вертикальное перемещение.
+                    if (abs(moveX) + abs(moveZ) > 0.0001f) {
+                        playerYaw = atan2(moveX, -moveZ)
+                    }
+
                     if (World.flying) {
                         World.eh = (
                             World.eh + World.vz * 6f * dt
@@ -360,44 +502,98 @@ fun ThreeDWorld(g: Game) {
 
                     playerHeight = World.eh + 0.55f
 
+                    // В первом лице скрываем собственную модель.
+                    val charY = if (firstPerson) -100f else playerHeight
+                    val rotation = Rotation(
+                        y = Math.toDegrees(playerYaw.toDouble()).toFloat()
+                    )
+
                     playerBody.position =
-                        Position(playerX, playerHeight, playerZ)
+                        Position(playerX, charY, playerZ)
 
                     playerHead.position =
-                        Position(playerX, playerHeight + 0.6f, playerZ)
+                        Position(playerX, charY + 0.72f, playerZ)
 
-                    playerLegLeft.position =
-                        Position(playerX - 0.15f, playerHeight - 0.65f, playerZ)
+                    playerHair.position =
+                        Position(playerX, charY + 1.02f, playerZ - 0.015f)
 
-                    playerLegRight.position =
-                        Position(playerX + 0.15f, playerHeight - 0.65f, playerZ)
+                    eyeLeft.position =
+                        Position(playerX - 0.14f, charY + 0.76f, playerZ - 0.245f)
+
+                    eyeRight.position =
+                        Position(playerX + 0.14f, charY + 0.76f, playerZ - 0.245f)
+
+                    pupilLeft.position =
+                        Position(playerX - 0.14f, charY + 0.75f, playerZ - 0.275f)
+
+                    pupilRight.position =
+                        Position(playerX + 0.14f, charY + 0.75f, playerZ - 0.275f)
+
+                    eyebrowLeft.position =
+                        Position(playerX - 0.14f, charY + 0.88f, playerZ - 0.265f)
+
+                    eyebrowRight.position =
+                        Position(playerX + 0.14f, charY + 0.88f, playerZ - 0.265f)
+
+                    mouth.position =
+                        Position(playerX, charY + 0.55f, playerZ - 0.26f)
+
+                    stringLeft.position =
+                        Position(playerX - 0.13f, charY + 0.08f, playerZ - 0.225f)
+
+                    stringRight.position =
+                        Position(playerX + 0.13f, charY + 0.08f, playerZ - 0.225f)
+
+                    legLeft.position =
+                        Position(playerX - 0.18f, charY - 0.65f, playerZ)
+
+                    legRight.position =
+                        Position(playerX + 0.18f, charY - 0.65f, playerZ)
+
+                    characterNodes.forEach {
+                        it.rotation = rotation
+                    }
 
                     val dx = playerX - carX
                     val dz = playerZ - carZ
 
                     nearCar = sqrt(dx * dx + dz * dz) < 3.5f
 
-                    // Синхронизация координат со старым редактором.
                     World.px = playerX + 24.5f
                     World.py = playerZ - 12.5f
                     World.pa = cameraYaw - (PI.toFloat() / 2f)
                     World.pitch = cameraPitch
 
-                    val cameraDistance = 6.5f
-
-                    cameraNode.position = Position(
-                        playerX - sin(cameraYaw) * cameraDistance,
-                        3.2f + sin(cameraPitch) * 4f,
-                        playerZ + cos(cameraYaw) * cameraDistance
-                    )
-
-                    cameraNode.lookAt(
-                        Position(
-                            playerX + sin(cameraYaw) * 1.5f,
-                            1.1f + sin(cameraPitch) * 2f,
-                            playerZ - cos(cameraYaw) * 1.5f
+                    if (firstPerson) {
+                        cameraNode.position = Position(
+                            playerX,
+                            playerHeight + 0.52f,
+                            playerZ + 0.12f
                         )
-                    )
+
+                        cameraNode.lookAt(
+                            Position(
+                                playerX + sin(cameraYaw) * 12f,
+                                playerHeight + 0.52f +
+                                    sin(cameraPitch) * 12f,
+                                playerZ - cos(cameraYaw) * 12f
+                            )
+                        )
+                    } else {
+                        cameraNode.position = Position(
+                            playerX - sin(cameraYaw) * 6.5f,
+                            3.2f + sin(cameraPitch) * 4f,
+                            playerZ + cos(cameraYaw) * 6.5f
+                        )
+
+                        cameraNode.lookAt(
+                            Position(
+                                playerX + sin(cameraYaw) * 1.5f,
+                                1.1f + sin(cameraPitch) * 2f,
+                                playerZ - cos(cameraYaw) * 1.5f
+                            )
+                        )
+                    }
                 } else {
                     val targetSpeed = throttle * 16f
 
@@ -477,32 +673,22 @@ fun ThreeDWorld(g: Game) {
                 DriveButton(
                     label = "ГАЗ",
                     color = Color(0xFF168A45),
-                    onPressed = {
-                        throttle = 1f
-                    },
-                    onReleased = {
-                        throttle = 0f
-                    }
+                    onPressed = { throttle = 1f },
+                    onReleased = { throttle = 0f }
                 )
 
                 DriveButton(
                     label = "ТОРМОЗ",
                     color = Color(0xFFB3261E),
-                    onPressed = {
-                        throttle = 0f
-                    },
+                    onPressed = { throttle = 0f },
                     onReleased = {}
                 )
 
                 DriveButton(
                     label = "ЗАДНИЙ ХОД",
                     color = Color(0xFF455A64),
-                    onPressed = {
-                        throttle = -0.45f
-                    },
-                    onReleased = {
-                        throttle = 0f
-                    }
+                    onPressed = { throttle = -0.45f },
+                    onReleased = { throttle = 0f }
                 )
 
                 Button(
@@ -521,6 +707,20 @@ fun ThreeDWorld(g: Game) {
                     Text("Выйти из машины")
                 }
             }
+        }
+
+        Button(
+            onClick = {
+                firstPerson = !firstPerson
+            },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 58.dp, end = 10.dp)
+        ) {
+            Text(
+                if (firstPerson) "👁 1-е лицо"
+                else "👤 3-е лицо"
+            )
         }
 
         if (modelInstance == null) {
