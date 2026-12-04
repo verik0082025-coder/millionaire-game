@@ -927,7 +927,7 @@ fun DrawScope.drawHit(
 }
 
 @Composable
-fun ThreeDWorld(g: Game) {
+fun FirstPersonView(g: Game) {
     val pif = PI.toFloat()
     val hD = remember { FloatArray(64) }
     val hO = remember { FloatArray(64) }
@@ -1249,7 +1249,7 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        FirstPersonView(g)
+        ThreeDWorld(g)
         PlayersOverlay()
 
         if (panel.isEmpty()) {
