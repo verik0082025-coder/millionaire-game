@@ -81,6 +81,21 @@ fun ThreeDWorld(g: Game) {
     val seaMaterial = remember(materialLoader) {
         materialLoader.createColorInstance(Color(0xFF168EAD))
     }
+    val riverMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF168FC2))
+    }
+    val treeTrunkMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF684126))
+    }
+    val leafMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF245B32))
+    }
+    val mountainMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF77736D))
+    }
+    val mountainSnowMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFFE2DDD2))
+    }
 
     // Оранжевое небо на закате
     val skyMaterial = remember(materialLoader) {
@@ -338,6 +353,77 @@ fun ThreeDWorld(g: Game) {
         }
     }
 
+    // Природная зона: река, пруд, лес и горы
+    val natureNodes = remember(engine, riverMaterial, treeTrunkMaterial, leafMaterial, mountainMaterial, mountainSnowMaterial) {
+        buildList {
+            // Извилистая река на окраине города
+            val riverSegments = listOf(
+                Triple(154f, 0f, 15f), Triple(160f, 0f, 15f),
+                Triple(166f, 0f, 15f), Triple(170f, 0f, 15f),
+                Triple(166f, 0f, 15f), Triple(160f, 0f, 15f),
+                Triple(154f, 0f, 15f), Triple(150f, 0f, 15f),
+                Triple(146f, 0f, 15f), Triple(142f, 0f, 15f)
+            )
+            riverSegments.forEachIndexed { index, p ->
+                add(CubeNode(engine = engine, size = Size(8f, 0.16f, p.third), materialInstance = riverMaterial).apply {
+                    position = Position(p.first, 0.015f, -175f + index * 17f)
+                    rotation = Rotation(y = if (index in 2..6) 18f else -12f)
+                })
+            }
+
+            // Пруд с небольшим зелёным берегом
+            add(CubeNode(engine = engine, size = Size(30f, 0.18f, 22f), materialInstance = leafMaterial).apply {
+                position = Position(-175f, 0.015f, 175f)
+            })
+            add(CubeNode(engine = engine, size = Size(23f, 0.2f, 16f), materialInstance = riverMaterial).apply {
+                position = Position(-175f, 0.04f, 175f)
+            })
+
+            // Лесные массивы по краям карты
+            for (i in 0 until 34) {
+                val x = -232f + (i % 4) * 7.5f
+                val z = -190f + (i / 4) * 23f
+                val h = 2.8f + (i % 3) * 0.45f
+                add(CubeNode(engine = engine, size = Size(0.55f, h, 0.55f), materialInstance = treeTrunkMaterial).apply {
+                    position = Position(x, h / 2f, z)
+                })
+                add(CubeNode(engine = engine, size = Size(3.2f, 3.2f, 3.2f), materialInstance = leafMaterial).apply {
+                    position = Position(x, h + 1.1f, z)
+                })
+                add(CubeNode(engine = engine, size = Size(2.2f, 2.2f, 2.2f), materialInstance = leafMaterial).apply {
+                    position = Position(x, h + 2.7f, z)
+                })
+            }
+
+            // Деревья вдоль берега
+            for (i in 0 until 18) {
+                val x = 178f + (i % 2) * 8f
+                val z = -190f + i * 21f
+                add(CubeNode(engine = engine, size = Size(0.5f, 3f, 0.5f), materialInstance = treeTrunkMaterial).apply {
+                    position = Position(x, 1.5f, z)
+                })
+                add(CubeNode(engine = engine, size = Size(3f, 3.4f, 3f), materialInstance = leafMaterial).apply {
+                    position = Position(x, 3.4f, z)
+                })
+            }
+
+            // Горная гряда на дальнем горизонте: несколько ярусов создают силуэт вершин
+            for (i in 0 until 9) {
+                val x = -220f + i * 52f
+                val height = 22f + (i % 4) * 7f
+                add(CubeNode(engine = engine, size = Size(54f, height, 30f), materialInstance = mountainMaterial).apply {
+                    position = Position(x, height / 2f - 0.1f, -238f)
+                })
+                add(CubeNode(engine = engine, size = Size(32f, height * 0.48f, 23f), materialInstance = mountainMaterial).apply {
+                    position = Position(x + 2f, height + height * 0.24f - 0.1f, -239f)
+                })
+                add(CubeNode(engine = engine, size = Size(11f, 3f, 8f), materialInstance = mountainSnowMaterial).apply {
+                    position = Position(x + 2f, height + height * 0.48f + 1.3f, -239f)
+                })
+            }
+        }
+    }
+
     // Закатное небо
     val skyWall = remember(engine, skyMaterial) {
         CubeNode(
@@ -535,6 +621,7 @@ fun ThreeDWorld(g: Game) {
         addAll(cityBuildingNodes)
         add(beach)
         add(sea)
+        addAll(natureNodes)
         add(skyWall)
         add(horizonWall)
         add(sun)
