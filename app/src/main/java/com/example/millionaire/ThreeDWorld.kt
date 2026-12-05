@@ -106,13 +106,13 @@ fun ThreeDWorld(g: Game) {
 
     // Оранжевое небо на закате
     val skyMaterial = remember(materialLoader) {
-        materialLoader.createColorInstance(Color(0xFFFF8748))
+        materialLoader.createColorInstance(Color(0xFF55B9F5))
     }
     val horizonMaterial = remember(materialLoader) {
-        materialLoader.createColorInstance(Color(0xFFB94E36))
+        materialLoader.createColorInstance(Color(0xFF8ED5FF))
     }
     val sunMaterial = remember(materialLoader) {
-        materialLoader.createColorInstance(Color(0xFFFFD18A))
+        materialLoader.createColorInstance(Color(0xFFFFF2A6))
     }
 
     // Материалы дождя и мокрого асфальта
@@ -483,10 +483,10 @@ fun ThreeDWorld(g: Game) {
     val sun = remember(engine, sunMaterial) {
         CubeNode(
             engine = engine,
-            size = Size(9f, 9f, 1f),
+            size = Size(15f, 15f, 1.2f),
             materialInstance = sunMaterial
         ).apply {
-            position = Position(55f, 35f, -235f)
+            position = Position(55f, 48f, -235f)
         }
     }
 
@@ -649,21 +649,11 @@ fun ThreeDWorld(g: Game) {
 
     val nodes = rememberNodes {
         add(ground)
-        addAll(roads)
-        addAll(wetRoads)
-        addAll(puddles)
-        addAll(laneLines)
-        addAll(cityBuildingNodes)
-        add(beach)
-        add(sea)
-        addAll(natureNodes)
         addAll(skyWalls)
         addAll(horizonWalls)
         add(skyCeiling)
         add(sun)
-        addAll(rainNodes)
         addAll(characterNodes)
-
         if (carNode != null) add(carNode)
     }
 
@@ -691,37 +681,14 @@ fun ThreeDWorld(g: Game) {
                 val bz = cz * 120f
 
                 streamedChunkNodes.add(
-                    CubeNode(engine = engine, size = Size(120f, 0.18f, 120f), materialInstance = groundMaterial).apply {
+                    CubeNode(
+                        engine = engine,
+                        size = Size(120f, 0.18f, 120f),
+                        materialInstance = groundMaterial
+                    ).apply {
                         position = Position(bx + 60f, -0.15f, bz + 60f)
                     }
                 )
-                streamedChunkNodes.add(
-                    CubeNode(engine = engine, size = Size(9f, 0.06f, 120f), materialInstance = roadMaterial).apply {
-                        position = Position(bx + 60f, -0.015f, bz + 60f)
-                    }
-                )
-                streamedChunkNodes.add(
-                    CubeNode(engine = engine, size = Size(120f, 0.06f, 9f), materialInstance = roadMaterial).apply {
-                        position = Position(bx + 60f, -0.015f, bz + 60f)
-                    }
-                )
-
-                for (i in 0 until 4) {
-                    val seed = (cx * 73856093) xor (cz * 19349663) xor (i * 83492791)
-                    val lx = 14f + (((seed ushr 3) and 95) % 96)
-                    val lz = 14f + (((seed ushr 11) and 95) % 96)
-                    val h = 8f + ((seed ushr 17) and 31).toFloat()
-                    streamedChunkNodes.add(
-                        CubeNode(engine = engine, size = Size(10f + (i % 3) * 3f, h, 10f + (i % 2) * 4f), materialInstance = chunkBuildingMaterial).apply {
-                            position = Position(bx + lx, h / 2f, bz + lz)
-                        }
-                    )
-                    streamedChunkNodes.add(
-                        CubeNode(engine = engine, size = Size(11f + (i % 3) * 3f, 1.2f, 11f + (i % 2) * 4f), materialInstance = chunkRoofMaterial).apply {
-                            position = Position(bx + lx, h + 0.6f, bz + lz)
-                        }
-                    )
-                }
             }
         }
 
