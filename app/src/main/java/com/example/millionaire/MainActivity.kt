@@ -1180,7 +1180,8 @@ fun FirstPersonView(g: Game) {
 
 @Composable
 fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
-    var panel by remember { mutableStateOf("") }
+    var panel by remember { mutableStateOf("shop") }
+    var tabletOpen by remember { mutableStateOf(false) }
     var won by remember { mutableStateOf(false) }
     var build by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
@@ -1279,17 +1280,6 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
 
             Spacer(Modifier.width(10.dp))
 
-            Button(
-                onClick = { panel = "shop" },
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(0.dp),
-                modifier = Modifier.size(36.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF00E676)
-                )
-            ) {
-                Text("+", fontSize = 22.sp, color = Color.Black)
-            }
         }
 
         if (g.monthly > 0) {
@@ -1299,13 +1289,6 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
                 color = Color.White,
                 fontSize = 12.sp
             )
-        }
-
-        Button(
-            onClick = { panel = if (panel == "shop") "" else "shop" },
-            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
-        ) {
-            Text("🛒 Магазин ›")
         }
 
         Button(
@@ -1354,46 +1337,65 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
             Spacer(Modifier.height(2.dp))
 
             Button(
-                onClick = { panel = if (panel == "biz") "" else "biz" },
-                modifier = menuMod,
-                contentPadding = pad
+                onClick = { tabletOpen = !tabletOpen },
+                modifier = Modifier.width(112.dp).height(38.dp),
+                contentPadding = PaddingValues(4.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF263238)
+                )
             ) {
-                Text("🏬 Бизнесы ›", fontSize = 13.sp)
-            }
-
-            Button(
-                onClick = { panel = if (panel == "clothes") "" else "clothes" },
-                modifier = menuMod,
-                contentPadding = pad
-            ) {
-                Text("👕 Одежда ›", fontSize = 13.sp)
-            }
-
-            Button(
-                onClick = { panel = if (panel == "crypto") "" else "crypto" },
-                modifier = menuMod,
-                contentPadding = pad
-            ) {
-                Text("₿ Крипта ›", fontSize = 13.sp)
+                Text(if (tabletOpen) "▣ Планшет ✕" else "▣ Планшет", fontSize = 13.sp)
             }
         }
 
-        if (panel.isNotEmpty()) {
+        if (tabletOpen) {
             Card(
                 Modifier
                     .align(Alignment.Center)
-                    .width(320.dp)
-                    .heightIn(max = 230.dp),
+                    .fillMaxWidth(0.88f)
+                    .heightIn(max = 420.dp),
                 colors = cc
             ) {
                 Column(
-                    Modifier.padding(12.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Panel(panel, g)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("VERZU • ПЛАНШЕТ", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        TextButton(onClick = { tabletOpen = false }) { Text("✕") }
+                    }
 
-                    TextButton(onClick = { panel = "" }) {
-                        Text("Закрыть")
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "shop" to "🛒 Магазин",
+                            "biz" to "🏬 Бизнесы",
+                            "clothes" to "👕 Одежда",
+                            "crypto" to "₿ Крипта"
+                        ).forEach { (key, title) ->
+                            Button(
+                                onClick = { panel = key },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (panel == key) Color(0xFF6A1B9A)
+                                    else Color(0xFF455A64)
+                                )
+                            ) { Text(title, fontSize = 12.sp) }
+                        }
+                    }
+
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 330.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Panel(panel, g)
                     }
                 }
             }
