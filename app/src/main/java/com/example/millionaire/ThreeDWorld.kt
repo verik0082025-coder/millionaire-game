@@ -434,18 +434,18 @@ fun ThreeDWorld(g: Game) {
     // Большое закатное небо со всех сторон, чтобы не было чёрных краёв
     val skyWalls = remember(engine, skyMaterial) {
         listOf(
-            CubeNode(engine = engine, size = Size(6000f, 500f, 0.8f), materialInstance = skyMaterial).apply {
-                position = Position(0f, 120f, -2900f)
+            CubeNode(engine = engine, size = Size(100000f, 500f, 0.8f), materialInstance = skyMaterial).apply {
+                position = Position(0f, 120f, -49000f)
             },
-            CubeNode(engine = engine, size = Size(6000f, 500f, 0.8f), materialInstance = skyMaterial).apply {
-                position = Position(0f, 120f, 2900f)
+            CubeNode(engine = engine, size = Size(100000f, 500f, 0.8f), materialInstance = skyMaterial).apply {
+                position = Position(0f, 120f, 49000f)
             },
-            CubeNode(engine = engine, size = Size(6000f, 500f, 0.8f), materialInstance = skyMaterial).apply {
-                position = Position(-2900f, 120f, 0f)
+            CubeNode(engine = engine, size = Size(100000f, 500f, 0.8f), materialInstance = skyMaterial).apply {
+                position = Position(-49000f, 120f, 0f)
                 rotation = Rotation(y = 90f)
             },
-            CubeNode(engine = engine, size = Size(6000f, 500f, 0.8f), materialInstance = skyMaterial).apply {
-                position = Position(2900f, 120f, 0f)
+            CubeNode(engine = engine, size = Size(100000f, 500f, 0.8f), materialInstance = skyMaterial).apply {
+                position = Position(49000f, 120f, 0f)
                 rotation = Rotation(y = 90f)
             }
         )
@@ -453,18 +453,18 @@ fun ThreeDWorld(g: Game) {
 
     val horizonWalls = remember(engine, horizonMaterial) {
         listOf(
-            CubeNode(engine = engine, size = Size(6000f, 28f, 1f), materialInstance = horizonMaterial).apply {
-                position = Position(0f, 12f, -2898f)
+            CubeNode(engine = engine, size = Size(100000f, 28f, 1f), materialInstance = horizonMaterial).apply {
+                position = Position(0f, 12f, -48998f)
             },
-            CubeNode(engine = engine, size = Size(6000f, 28f, 1f), materialInstance = horizonMaterial).apply {
-                position = Position(0f, 12f, 2898f)
+            CubeNode(engine = engine, size = Size(100000f, 28f, 1f), materialInstance = horizonMaterial).apply {
+                position = Position(0f, 12f, 48998f)
             },
-            CubeNode(engine = engine, size = Size(6000f, 28f, 1f), materialInstance = horizonMaterial).apply {
-                position = Position(-2898f, 12f, 0f)
+            CubeNode(engine = engine, size = Size(100000f, 28f, 1f), materialInstance = horizonMaterial).apply {
+                position = Position(-48998f, 12f, 0f)
                 rotation = Rotation(y = 90f)
             },
-            CubeNode(engine = engine, size = Size(6000f, 28f, 1f), materialInstance = horizonMaterial).apply {
-                position = Position(2898f, 12f, 0f)
+            CubeNode(engine = engine, size = Size(100000f, 28f, 1f), materialInstance = horizonMaterial).apply {
+                position = Position(48998f, 12f, 0f)
                 rotation = Rotation(y = 90f)
             }
         )
@@ -473,7 +473,7 @@ fun ThreeDWorld(g: Game) {
     val skyCeiling = remember(engine, skyMaterial) {
         CubeNode(
             engine = engine,
-            size = Size(6000f, 0.8f, 6000f),
+            size = Size(100000f, 0.8f, 100000f),
             materialInstance = skyMaterial
         ).apply {
             position = Position(0f, 360f, 0f)
