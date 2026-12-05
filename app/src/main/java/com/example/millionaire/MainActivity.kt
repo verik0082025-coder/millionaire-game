@@ -56,15 +56,23 @@ class MainActivity : ComponentActivity() {
         setContent { MaterialTheme { App() } }
     }
 
+    fun supportedGameRefreshRates(): List<Int> {
+        if (android.os.Build.VERSION.SDK_INT < 23) return listOf(60)
+        val current = display?.mode ?: return listOf(60)
+        return (display?.supportedModes ?: emptyArray())
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .map { it.refreshRate.roundToInt() }
+            .distinct()
+            .sorted()
+    }
+
     fun setGameRefreshRate(rate: Int) {
         if (android.os.Build.VERSION.SDK_INT < 23) return
         val current = display?.mode ?: return
         val modes = display?.supportedModes ?: return
         val matching = modes.filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
         val chosen = if (rate == 0) null else {
-            matching.filter { it.refreshRate >= rate - 1f }
-                .minByOrNull { it.refreshRate }
-                ?: matching.maxByOrNull { it.refreshRate }
+            matching.minByOrNull { kotlin.math.abs(it.refreshRate - rate) }
         }
         window.attributes = window.attributes.apply {
             preferredDisplayModeId = chosen?.modeId ?: 0
@@ -1407,7 +1415,7 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
             ) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Частота экрана", fontWeight = FontWeight.Bold)
-                    listOf(0, 60, 90, 120, 144, 165).forEach { rate ->
+                    (listOf(0) + ((ctx as? MainActivity)?.supportedGameRefreshRates() ?: listOf(60, 90, 120))).distinct().forEach { rate ->
                         Button(
                             onClick = {
                                 World.targetFps = rate
