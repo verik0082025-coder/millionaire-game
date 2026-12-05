@@ -55,6 +55,21 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { MaterialTheme { App() } }
     }
+
+    fun setGameRefreshRate(rate: Int) {
+        if (android.os.Build.VERSION.SDK_INT < 23) return
+        val current = display?.mode ?: return
+        val modes = display?.supportedModes ?: return
+        val matching = modes.filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+        val chosen = if (rate == 0) null else {
+            matching.filter { it.refreshRate >= rate - 1f }
+                .minByOrNull { it.refreshRate }
+                ?: matching.maxByOrNull { it.refreshRate }
+        }
+        window.attributes = window.attributes.apply {
+            preferredDisplayModeId = chosen?.modeId ?: 0
+        }
+    }
 }
 
 data class Outfit(val name: String, val price: Double, val mult: Double, val color: Color)
@@ -658,6 +673,8 @@ object World {
     var vz = 0f
     var time by mutableStateOf(0f)
     var selected by mutableStateOf('6')
+    var targetFps by mutableStateOf(0)
+    val verticalEdits = mutableMapOf<Triple<Int, Int, Int>, Char>()
 
     fun spawn() {
         px = 24.5f
@@ -674,8 +691,18 @@ object World {
         version++
     }
 
+    fun setVertical(x: Int, y: Int, z: Int, c: Char) {
+        verticalEdits[Triple(x, y, z)] = c
+        version++
+    }
+
+    fun removeVertical(x: Int, y: Int, z: Int) {
+        if (verticalEdits.remove(Triple(x, y, z)) != null) version++
+    }
+
     fun reset() {
         edits.clear()
+        verticalEdits.clear()
         spawn()
         version++
     }
@@ -693,11 +720,18 @@ object World {
                 .append('\n')
         }
 
+        verticalEdits.forEach { (p, c) ->
+            sb.append("v,").append(p.first).append(',')
+                .append(p.second).append(',').append(p.third)
+                .append(',').append(c).append('\n')
+        }
+
         return sb.toString()
     }
 
     fun load(s: String?) {
         edits.clear()
+        verticalEdits.clear()
 
         if (s != null) {
             for (line in s.lineSequence()) {
@@ -707,8 +741,13 @@ object World {
                     val x = p[0].toIntOrNull()
                     val y = p[1].toIntOrNull()
 
-                    if (x != null && y != null) {
-                        edits.put(wkey(x, y), p[2][0])
+                    if (x != null && y != null) edits.put(wkey(x, y), p[2][0])
+                } else if (p.size == 5 && p[0] == "v" && p[4].isNotEmpty()) {
+                    val x = p[1].toIntOrNull()
+                    val y = p[2].toIntOrNull()
+                    val z = p[3].toIntOrNull()
+                    if (x != null && y != null && z != null) {
+                        verticalEdits[Triple(x, y, z)] = p[4][0]
                     }
                 }
             }
@@ -741,11 +780,11 @@ object World {
     }
 
     fun canStand(x: Float, y: Float, feet: Float, fly: Boolean): Boolean {
+        if (fly) return true
         val ix = floor(x).toInt()
         val iy = floor(y).toInt()
         val c = blockAt(ix, iy)
-
-        if (c == 'w' && !fly) return false
+        if (c == 'w') return false
         return heightOf(c, ix, iy) <= feet + 1.01f
     }
 
@@ -761,7 +800,9 @@ object World {
             ty = floor(py + dy * 2.2f).toInt()
         }
 
-        set(tx, ty, selected)
+        val level = floor(eh).toInt()
+        if (level >= 2 || level <= -1) setVertical(tx, ty, level, selected)
+        else set(tx, ty, selected)
     }
 
     fun breakBlock() {
@@ -785,7 +826,9 @@ object World {
             t += 0.1f
         }
 
-        set(bx, by, baseFloor(bx, by))
+        val level = floor(eh).toInt()
+        if (level >= 2 || level <= -1) removeVertical(bx, by, level)
+        else set(bx, by, baseFloor(bx, by))
     }
 }
 
@@ -972,7 +1015,7 @@ fun FirstPersonView(g: Game) {
 
                     if (fly) {
                         World.eh = (World.eh + World.vz * 6f * dt)
-                            .coerceIn(0.5f + gh, 40f)
+                            .coerceIn(-200f, 300f)
                     } else {
                         World.eh += (0.5f + gh - World.eh) *
                             (dt * 8f).coerceAtMost(1f)
@@ -1185,6 +1228,7 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
     var won by remember { mutableStateOf(false) }
     var build by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+    var fpsOpen by remember { mutableStateOf(false) }
 
     val ctx = LocalContext.current
 
@@ -1345,6 +1389,37 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
                 )
             ) {
                 Text(if (tabletOpen) "▣ Планшет ✕" else "▣ Планшет", fontSize = 13.sp)
+            }
+
+            Button(
+                onClick = { fpsOpen = !fpsOpen },
+                modifier = Modifier.width(112.dp).height(34.dp),
+                contentPadding = PaddingValues(4.dp)
+            ) {
+                Text("⚙ FPS: " + if (World.targetFps == 0) "Авто" else World.targetFps.toString() + " Гц", fontSize = 12.sp)
+            }
+        }
+
+        if (fpsOpen) {
+            Card(
+                Modifier.align(Alignment.CenterStart).padding(start = 12.dp).width(190.dp),
+                colors = cc
+            ) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Частота экрана", fontWeight = FontWeight.Bold)
+                    listOf(0, 60, 90, 120, 144, 165).forEach { rate ->
+                        Button(
+                            onClick = {
+                                World.targetFps = rate
+                                (ctx as? MainActivity)?.setGameRefreshRate(rate)
+                                fpsOpen = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (rate == 0) "Авто" else rate.toString() + " Гц")
+                        }
+                    }
+                }
             }
         }
 
