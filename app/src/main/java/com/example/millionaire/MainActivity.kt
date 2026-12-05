@@ -506,7 +506,8 @@ val HAZE = Color(0xFFFFE0B2)
 
 val PALETTE = listOf(
     'a', 'm', 's', 'g', 'd', 'p', 'w',
-    '1', '7', '6', '4', '5', '2', '8', 'Y', 'T', '3'
+    '1', '7', '6', '4', '5', '2', '8', 'Y', 'T', '3',
+    '9', 'A', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'
 )
 
 val BCOLORS = listOf(
@@ -536,6 +537,7 @@ fun heightOf(c: Char, x: Int, y: Int): Float = when (c) {
     '1', '2', '4', '5', '6', '7', '8' -> 1f
     'T', 'Y' -> 4f
     '3' -> 2.2f
+    '9', 'A', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L' -> 1f
     else -> 0f
 }
 
@@ -618,6 +620,18 @@ fun wallColor(c: Char, x: Int, y: Int): Color = when (c) {
     'T' -> Color(0xFF4FC3F7)
     'Y' -> Color(0xFFB71C1C)
     '3' -> Color(0xFF2E7D32)
+    '9' -> Color(0xFF455A64)
+    'A' -> Color(0xFFB0BEC5)
+    'C' -> Color(0xFF263238)
+    'D' -> Color(0xFF795548)
+    'E' -> Color(0xFF00BCD4)
+    'F' -> Color(0xFF00E5FF)
+    'G' -> Color(0xFFE91E63)
+    'H' -> Color(0xFF7C4DFF)
+    'I' -> Color(0xFF43A047)
+    'J' -> Color(0xFFFFB300)
+    'K' -> Color(0xFF90CAF9)
+    'L' -> Color(0xFFEF6C00)
     else -> Color(0xFF546E7A)
 }
 
@@ -666,6 +680,18 @@ fun blockName(c: Char): String = when (c) {
     'T' -> "Стеклянная башня (4 эт.)"
     'Y' -> "Кирпичный дом (4 эт.)"
     '3' -> "Пальма"
+    '9' -> "Тёмный металл"
+    'A' -> "Светлый металл"
+    'C' -> "Чёрный бетон"
+    'D' -> "Тёмное дерево"
+    'E' -> "Бирюзовый блок"
+    'F' -> "Неоновый голубой"
+    'G' -> "Неоновый розовый"
+    'H' -> "Фиолетовый неон"
+    'I' -> "Изумрудный блок"
+    'J' -> "Золотой блок"
+    'K' -> "Лёд"
+    'L' -> "Лава"
     else -> "?"
 }
 
@@ -1237,6 +1263,7 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
     var build by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     var fpsOpen by remember { mutableStateOf(false) }
+    var modsOpen by remember { mutableStateOf(false) }
 
     val ctx = LocalContext.current
 
@@ -1357,6 +1384,18 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
         }
 
         Button(
+            onClick = { modsOpen = !modsOpen },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 204.dp, end = 8.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (modsOpen) Color(0xFF6A1B9A) else Color(0xFF283593)
+            )
+        ) {
+            Text(if (modsOpen) "МОДЫ ✕" else "МОДЫ")
+        }
+
+        Button(
             onClick = {
                 World.flying = !World.flying
                 World.vz = 0f
@@ -1425,6 +1464,62 @@ fun FirstPersonScreen(g: Game, onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(if (rate == 0) "Авто" else rate.toString() + " Гц")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (modsOpen) {
+            Card(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 8.dp)
+                    .widthIn(min = 210.dp, max = 270.dp)
+                    .heightIn(max = 470.dp),
+                colors = cc
+            ) {
+                Column(
+                    Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("МОДЫ • БЛОКИ", fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { modsOpen = false }) { Text("✕") }
+                    }
+                    Text("Выбери блок для строительства", fontSize = 11.sp, color = Color.DarkGray)
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 390.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        PALETTE.forEach { block ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .background(
+                                        if (World.selected == block) Color(0xFFE1BEE7) else Color(0xFFF3F3F3),
+                                        RoundedCornerShape(7.dp)
+                                    )
+                                    .clickable {
+                                        World.selected = block
+                                        build = true
+                                        modsOpen = false
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    Modifier.size(22.dp)
+                                        .background(swatch(block), RoundedCornerShape(4.dp))
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(blockName(block), fontSize = 12.sp)
+                                Spacer(Modifier.weight(1f))
+                                if (World.selected == block) Text("✓", color = Color(0xFF6A1B9A))
+                            }
                         }
                     }
                 }
