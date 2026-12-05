@@ -31,6 +31,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -96,6 +97,12 @@ fun ThreeDWorld(g: Game) {
     val mountainSnowMaterial = remember(materialLoader) {
         materialLoader.createColorInstance(Color(0xFFE2DDD2))
     }
+    val chunkBuildingMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF9A9690))
+    }
+    val chunkRoofMaterial = remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFF55545A))
+    }
 
     // Оранжевое небо на закате
     val skyMaterial = remember(materialLoader) {
@@ -146,7 +153,7 @@ fun ThreeDWorld(g: Game) {
     val ground = remember(engine, groundMaterial) {
         CubeNode(
             engine = engine,
-            size = Size(500f, 0.2f, 500f),
+            size = Size(6000f, 0.2f, 6000f),
             materialInstance = groundMaterial
         ).apply {
             position = Position(0f, -0.15f, 0f)
@@ -159,7 +166,7 @@ fun ThreeDWorld(g: Game) {
             add(
                 CubeNode(
                     engine = engine,
-                    size = Size(14f, 0.05f, 500f),
+                    size = Size(14f, 0.05f, 6000f),
                     materialInstance = roadMaterial
                 ).apply {
                     position = Position(0f, -0.025f, 0f)
@@ -169,7 +176,7 @@ fun ThreeDWorld(g: Game) {
             add(
                 CubeNode(
                     engine = engine,
-                    size = Size(500f, 0.05f, 14f),
+                    size = Size(6000f, 0.05f, 14f),
                     materialInstance = roadMaterial
                 ).apply {
                     position = Position(0f, -0.025f, 0f)
@@ -180,7 +187,7 @@ fun ThreeDWorld(g: Game) {
                 add(
                     CubeNode(
                         engine = engine,
-                        size = Size(8f, 0.05f, 500f),
+                        size = Size(8f, 0.05f, 6000f),
                         materialInstance = roadMaterial
                     ).apply {
                         position = Position(x, -0.025f, 0f)
@@ -192,7 +199,7 @@ fun ThreeDWorld(g: Game) {
                 add(
                     CubeNode(
                         engine = engine,
-                        size = Size(500f, 0.05f, 8f),
+                        size = Size(6000f, 0.05f, 8f),
                         materialInstance = roadMaterial
                     ).apply {
                         position = Position(0f, -0.025f, z)
@@ -424,24 +431,52 @@ fun ThreeDWorld(g: Game) {
         }
     }
 
-    // Закатное небо
-    val skyWall = remember(engine, skyMaterial) {
-        CubeNode(
-            engine = engine,
-            size = Size(500f, 110f, 0.5f),
-            materialInstance = skyMaterial
-        ).apply {
-            position = Position(0f, 48f, -245f)
-        }
+    // Большое закатное небо со всех сторон, чтобы не было чёрных краёв
+    val skyWalls = remember(engine, skyMaterial) {
+        listOf(
+            CubeNode(engine = engine, size = Size(6000f, 500f, 0.8f), materialInstance = skyMaterial).apply {
+                position = Position(0f, 120f, -2900f)
+            },
+            CubeNode(engine = engine, size = Size(6000f, 500f, 0.8f), materialInstance = skyMaterial).apply {
+                position = Position(0f, 120f, 2900f)
+            },
+            CubeNode(engine = engine, size = Size(6000f, 500f, 0.8f), materialInstance = skyMaterial).apply {
+                position = Position(-2900f, 120f, 0f)
+                rotation = Rotation(y = 90f)
+            },
+            CubeNode(engine = engine, size = Size(6000f, 500f, 0.8f), materialInstance = skyMaterial).apply {
+                position = Position(2900f, 120f, 0f)
+                rotation = Rotation(y = 90f)
+            }
+        )
     }
 
-    val horizonWall = remember(engine, horizonMaterial) {
+    val horizonWalls = remember(engine, horizonMaterial) {
+        listOf(
+            CubeNode(engine = engine, size = Size(6000f, 28f, 1f), materialInstance = horizonMaterial).apply {
+                position = Position(0f, 12f, -2898f)
+            },
+            CubeNode(engine = engine, size = Size(6000f, 28f, 1f), materialInstance = horizonMaterial).apply {
+                position = Position(0f, 12f, 2898f)
+            },
+            CubeNode(engine = engine, size = Size(6000f, 28f, 1f), materialInstance = horizonMaterial).apply {
+                position = Position(-2898f, 12f, 0f)
+                rotation = Rotation(y = 90f)
+            },
+            CubeNode(engine = engine, size = Size(6000f, 28f, 1f), materialInstance = horizonMaterial).apply {
+                position = Position(2898f, 12f, 0f)
+                rotation = Rotation(y = 90f)
+            }
+        )
+    }
+
+    val skyCeiling = remember(engine, skyMaterial) {
         CubeNode(
             engine = engine,
-            size = Size(500f, 18f, 0.6f),
-            materialInstance = horizonMaterial
+            size = Size(6000f, 0.8f, 6000f),
+            materialInstance = skyMaterial
         ).apply {
-            position = Position(0f, 8f, -244f)
+            position = Position(0f, 360f, 0f)
         }
     }
 
@@ -622,8 +657,9 @@ fun ThreeDWorld(g: Game) {
         add(beach)
         add(sea)
         addAll(natureNodes)
-        add(skyWall)
-        add(horizonWall)
+        addAll(skyWalls)
+        addAll(horizonWalls)
+        add(skyCeiling)
         add(sun)
         addAll(rainNodes)
         addAll(characterNodes)
@@ -634,11 +670,72 @@ fun ThreeDWorld(g: Game) {
     val editNodes = remember {
         mutableListOf<CubeNode>()
     }
+    val verticalEditNodes = remember {
+        mutableListOf<CubeNode>()
+    }
+    val streamedChunkNodes = remember {
+        mutableListOf<CubeNode>()
+    }
+    var lastChunkX by remember { mutableIntStateOf(Int.MIN_VALUE) }
+    var lastChunkZ by remember { mutableIntStateOf(Int.MIN_VALUE) }
+
+    fun refreshChunks(centerX: Int, centerZ: Int) {
+        if (centerX == lastChunkX && centerZ == lastChunkZ) return
+        nodes.removeAll(streamedChunkNodes)
+        streamedChunkNodes.clear()
+
+        for (cx in centerX - 2..centerX + 2) {
+            for (cz in centerZ - 2..centerZ + 2) {
+                if (abs(cx) <= 1 && abs(cz) <= 1) continue
+                val bx = cx * 120f
+                val bz = cz * 120f
+
+                streamedChunkNodes.add(
+                    CubeNode(engine = engine, size = Size(120f, 0.18f, 120f), materialInstance = groundMaterial).apply {
+                        position = Position(bx + 60f, -0.15f, bz + 60f)
+                    }
+                )
+                streamedChunkNodes.add(
+                    CubeNode(engine = engine, size = Size(9f, 0.06f, 120f), materialInstance = roadMaterial).apply {
+                        position = Position(bx + 60f, -0.015f, bz + 60f)
+                    }
+                )
+                streamedChunkNodes.add(
+                    CubeNode(engine = engine, size = Size(120f, 0.06f, 9f), materialInstance = roadMaterial).apply {
+                        position = Position(bx + 60f, -0.015f, bz + 60f)
+                    }
+                )
+
+                for (i in 0 until 4) {
+                    val seed = (cx * 73856093) xor (cz * 19349663) xor (i * 83492791)
+                    val lx = 14f + (((seed ushr 3) and 95) % 96)
+                    val lz = 14f + (((seed ushr 11) and 95) % 96)
+                    val h = 8f + ((seed ushr 17) and 31).toFloat()
+                    streamedChunkNodes.add(
+                        CubeNode(engine = engine, size = Size(10f + (i % 3) * 3f, h, 10f + (i % 2) * 4f), materialInstance = chunkBuildingMaterial).apply {
+                            position = Position(bx + lx, h / 2f, bz + lz)
+                        }
+                    )
+                    streamedChunkNodes.add(
+                        CubeNode(engine = engine, size = Size(11f + (i % 3) * 3f, 1.2f, 11f + (i % 2) * 4f), materialInstance = chunkRoofMaterial).apply {
+                            position = Position(bx + lx, h + 0.6f, bz + lz)
+                        }
+                    )
+                }
+            }
+        }
+
+        nodes.addAll(streamedChunkNodes)
+        lastChunkX = centerX
+        lastChunkZ = centerZ
+    }
 
     // Старый редактор построек — сохранён
     LaunchedEffect(World.version) {
         nodes.removeAll(editNodes)
         editNodes.clear()
+        nodes.removeAll(verticalEditNodes)
+        verticalEditNodes.clear()
 
         for (i in 0 until World.edits.size()) {
             val key = World.edits.keyAt(i)
@@ -682,6 +779,22 @@ fun ThreeDWorld(g: Game) {
             editNodes.add(blockNode)
             nodes.add(blockNode)
         }
+
+        World.verticalEdits.forEach { (position, block) ->
+            val x = position.first - 24.5f
+            val z = position.second + 12.5f
+            val level = position.third
+            val material = materialLoader.createColorInstance(wallColor(block, position.first, position.second))
+            val node = CubeNode(
+                engine = engine,
+                size = Size(1f, 1f, 1f),
+                materialInstance = material
+            ).apply {
+                this.position = Position(x, level + 0.5f, z)
+            }
+            verticalEditNodes.add(node)
+            nodes.add(node)
+        }
     }
 
     Box(
@@ -715,6 +828,11 @@ fun ThreeDWorld(g: Game) {
                 }
 
                 lastFrameTime = frameTimeNanos
+
+                refreshChunks(
+                    floor(playerX / 120f).toInt(),
+                    floor(playerZ / 120f).toInt()
+                )
 
                 // Анимация падающего дождя
                 rainNodes.forEachIndexed { index, drop ->
@@ -759,7 +877,7 @@ fun ThreeDWorld(g: Game) {
                     if (World.flying) {
                         World.eh = (
                             World.eh + World.vz * 6f * dt
-                        ).coerceIn(0.5f, 40f)
+                        ).coerceIn(-200f, 300f)
                     } else {
                         World.eh = 0.5f
                         World.vz = 0f
